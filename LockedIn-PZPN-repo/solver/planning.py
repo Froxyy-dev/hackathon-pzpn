@@ -208,6 +208,7 @@ def solve_k3(season, initial, strategy, end, publish):
     # Transmisje tej samej pary w obu rundach liczymy raz.
     picks = season.d.get("tv_picks", [])
     fixed = {frozenset(p["teams"]) for p in picks}
+    many_opponents = 2 * len(fixed) >= 3 * season.n
     remaining = end - monotonic()
     if remaining > 2 and 3 * len(fixed) >= 2 * len(season.pairs):
         status = quality.dense_start(monotonic() + min(4.5, 0.32 * remaining))
@@ -223,14 +224,23 @@ def solve_k3(season, initial, strategy, end, publish):
     # najmniej trzy czwarte pozostałego czasu na inne konstrukcje.
     if not initial and season.n >= 16 and remaining > 7:
         budget = 1.45
-        if season.n >= 24 and 2 * len(fixed) >= 3 * season.n:
+        if season.n >= 24 and many_opponents:
             budget = min(4.5, 0.25 * remaining)
         if quality.paired_start(monotonic() + budget, flexible_clubs=0):
             return True
         remaining = end - monotonic()
 
     if not initial and season.n >= 16 and len(fixed) < 3 * season.n and remaining > 5:
-        started = quality.paired_start(min(end - 3, monotonic() + 1.45))
+        # Po próbie minimum stopniowo zwiększamy liczbę klubów, które
+        # mogą mieć drugą przerwę. W lidze 24 klubów z nielicznymi
+        # transmisjami zaczynamy od 4 zamiast od 6. Przy zakazach dat
+        # dla par dodatkowa próba opóźniała zapis bez poprawy wyniku.
+        started = False
+        if (season.n >= 24 and not many_opponents and remaining > 7
+                and not season.d.get("forbidden_match")):
+            started = quality.paired_start(monotonic() + 1.45, flexible_clubs=season.n // 6)
+        if not started:
+            started = quality.paired_start(min(end - 3, monotonic() + 1.45))
         if not started and quality.prepared and end - monotonic() > 7:
             started = quality.paired_start(monotonic() + 1.25, flexible_clubs=season.n // 2)
         if started:

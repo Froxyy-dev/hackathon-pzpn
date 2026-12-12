@@ -600,6 +600,49 @@ class SolverTests(unittest.TestCase):
                     self.assertTrue(solve_k3(Season(data), None, None, 100+seconds, self.fail))
                     start.assert_called_once_with(100+budget, flexible_clubs=0)
 
+    def test_k3_relaxes_limits_only_after_unsuccessful_attempts(self):
+        from unittest.mock import patch
+        from solver.planning import solve_k3
+        from verify_fresh import circle
+
+        bans = [dict(id="ban", teams=["0", "1"], rounds=[7])]
+        for n, count, seconds, forbidden, attempts in [
+            (24, 35, 18.5, [], [0, 4, None, 12]),
+            (24, 35, 18.5, bans, [0, None, 12]),
+            (24, 36, 18.5, [], [0, None, 12]),
+            (20, 20, 18.5, [], [0, None, 10]),
+            (24, 24, 7, [], [None]),
+        ]:
+            with self.subTest(n=n, count=count, seconds=seconds):
+                names = [str(i) for i in range(n)]
+                picks = [tv(str(i), g["round"], g["home"], g["away"])
+                         for i, g in enumerate(circle(names, 1)[:count])]
+                season = Season(case(scored=["K3"], teams=names, tv_picks=picks,
+                                     forbidden_match=forbidden))
+                with patch("solver.planning.monotonic", return_value=100), \
+                     patch("solver.planning.K3Quality") as factory:
+                    quality = factory.return_value
+                    quality.prepared = True
+                    quality.paired_start.side_effect = [False] * (len(attempts) - 1) + [True]
+                    self.assertTrue(solve_k3(season, None, None, 100 + seconds, self.fail))
+                    calls = quality.paired_start.call_args_list
+                    self.assertEqual([c.kwargs.get("flexible_clubs") for c in calls], attempts)
+                    quality.improve.assert_called_once_with(100 + seconds)
+                    quality.bounded_start.assert_not_called()
+
+    def test_k3_tighter_plan_stops_before_wider_attempt(self):
+        from unittest.mock import patch
+        from solver.planning import solve_k3
+
+        season = Season(case(scored=["K3"], teams=[str(i) for i in range(24)]))
+        with patch("solver.planning.monotonic", return_value=100), \
+                patch("solver.planning.K3Quality") as factory:
+            quality = factory.return_value
+            quality.paired_start.side_effect = [False, True]
+            self.assertTrue(solve_k3(season, None, None, 118.5, self.fail))
+            quality.paired_start.assert_called_with(101.45, flexible_clubs=4)
+            quality.improve.assert_called_once_with(118.5)
+
     def test_exact_paired_start_skips_improvement_at_the_lower_bound(self):
         from unittest.mock import patch
         from solver.planning import solve_k3

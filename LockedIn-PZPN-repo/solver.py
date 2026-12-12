@@ -1455,11 +1455,20 @@ def group_conflict(data):
         # Obie transmisje lustrzanej pary zajmują tylko jeden mecz w rundzie.
         fixed[(pick["round"] - 1) % n].setdefault(frozenset(pick["teams"]), pick["id"])
 
-    # Sprawdzamy grupy pozostawione poza transmisjami w danej kolejce.
+    # Dodatkowe transmisje wewnątrz grupy mogą ukryć ją w każdej
+    # pojedynczej kolejce. Sprawdzamy też kluby rzadziej pokazywane w TV.
+    groups = []
+    appearances = {team: 0 for team in teams}
     for row in fixed:
-        if not row:
-            continue
-        group = teams.difference(*row)
+        if row:
+            free = teams.difference(*row)
+            groups.append(frozenset(free))
+            for team in teams - free:
+                appearances[team] += 1
+    for limit in sorted(set(appearances.values()))[:-1]:
+        groups.append(frozenset(team for team in teams if appearances[team] <= limit))
+
+    for group in dict.fromkeys(groups):
         m = len(group)
         needed = 0
         ids = []

@@ -221,3 +221,5 @@ W powtórzeniu cyklu 35000 z budżetem 17 s obie wersje zakończyły z kosztem 1
 ### K4, kontrola dowodów sprzeczności
 
 `python verify_capacity.py` generuje 1000 zestawów transmisji i zakazów gry u siebie dla 5 klubów. Dla każdego zwróconego dowodu zachowuje tylko wskazane reguły i sprawdza wszystkie 720 układów par wraz z możliwością wyboru gospodarzy. Osobny przypadek dla 9 klubów sprawdza limit par i unikanie podwójnego liczenia transmisji rewanżu.
+
+Ten sam skrypt sprawdza również 300 sprzecznych przypadków z dodatkowymi transmisjami w mniejszej grupie i 300 wykonalnych podzbiorów transmisji dla 17 oraz 25 klubów. W pierwszej serii m klubów wyczerpuje wszystkie swoje pary i pauzy w m kolejkach. W kolejnej zostaje tylko m−1 dostępnych przeciwników. W drugiej serii daty pochodzą z metody kołowej z lustrzanymi rewanżami.

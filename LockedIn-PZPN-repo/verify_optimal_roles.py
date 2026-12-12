@@ -64,6 +64,27 @@ def optimal(n, seed, legs, broadcasts, *, reverse=False):
     return data, games
 
 
+def first_plan(solve, data, seconds):
+    """Przerwij po pierwszym zapisie, zachowując budżet pełnego uruchomienia."""
+    from time import monotonic
+
+    class Published(Exception):
+        pass
+
+    def stop(answer):
+        if answer.get("status") != "FEASIBLE":
+            raise ValueError(answer.get("status"))
+        raise Published(monotonic() - start, answer)
+
+    start = monotonic()
+    try:
+        solve(data, seconds, stop)
+    except Published as saved:
+        elapsed, answer = saved.args
+        return round(elapsed, 4), measure(data, answer["matches"])
+    raise ValueError("Brak pierwszego zapisu")
+
+
 if __name__ == "__main__":
     from solver import solve
     from verify_repair_starts import trial
@@ -74,24 +95,40 @@ if __name__ == "__main__":
     cli.add_argument("--seconds", type=float, default=6)
     cli.add_argument("--feed", action="store_true")
     cli.add_argument("--reverse", action="store_true")
+    cli.add_argument("--first-only", action="store_true",
+                     help="Przerwij po pierwszym planie, zanim solver rozpocznie poprawki")
+    cli.add_argument("--sweep", action="store_true",
+                     help="Zmieniaj liczbę transmisji od n do n+25 co 5 oraz odwracaj co drugi blok czterech lig")
     args = cli.parse_args()
+    if args.sweep and args.reverse:
+        cli.error("--sweep sam zmienia kierunek sezonu")
     failures = 0
     for seed in range(args.start, args.start+args.count):
         legs = 1 + (seed % 2 ^ seed // 4 % 2)
-        data, games = optimal(args.size, seed, legs, args.size*(1+seed%4), reverse=args.reverse)
+        reverse = bool(seed // 4 % 2) if args.sweep else args.reverse
+        broadcasts = args.size + 5 * (seed % 6) if args.sweep else args.size * (1 + seed % 4)
+        data, games = optimal(args.size, seed, legs, broadcasts, reverse=reverse)
         ref = measure(data, games)
         try:
-            first, value, last = trial(solve, data, args.seconds)
-            assert last >= ref
-            note = f"{first} s, przerwy {value} → {last}, optimum {ref}"
-            keep = last > ref
+            if args.first_only:
+                first, cost = first_plan(solve, data, args.seconds)
+                note = f"{first} s, pierwszy plan {cost}, optimum {ref}"
+            else:
+                first, value, cost = trial(solve, data, args.seconds)
+                note = f"{first} s, przerwy {value} → {cost}, optimum {ref}"
+            assert cost >= ref
+            keep = cost > ref
         except ValueError as exc:
             failures += 1
             keep, note = True, str(exc)
+        if args.sweep:
+            note = f"TV {broadcasts}, odwrócony {int(reverse)}, {note}"
         print(seed, legs, note, flush=True)
         if args.feed and keep:
             from feed_cases import enqueue
             family = "optimal_roles_reverse" if args.reverse else "optimal_roles_mixed"
+            if args.sweep:
+                family = "optimal_roles_sweep"
             enqueue(data, games, family, seed,
                     "Niezależne skojarzenia przy minimalnej liczbie przerw i transmisjach TV.", note)
     raise SystemExit(int(failures > 0))

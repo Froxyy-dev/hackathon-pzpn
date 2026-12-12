@@ -45,3 +45,28 @@ class SparseTest(unittest.TestCase):
         pick = data["tv_picks"][0]
         data["tv_picks"].append(dict(pick,id="other",round=1+pick["round"]%15))
         self.assertIsNone(sparse_circle(data,monotonic()+1))
+
+
+class FirstPlanMeasurementTest(unittest.TestCase):
+    def test_measurement_keeps_budget_and_stops_before_improvement(self):
+        from verify_optimal_roles import first_plan, optimal
+
+        data, games = optimal(16, 123, 2, 16, reverse=True)
+
+        def publish_once(problem, seconds, publish):
+            self.assertIs(problem, data)
+            self.assertEqual(seconds, 18.5)
+            publish(dict(status="FEASIBLE", matches=games))
+            self.fail("Pomiar miał się skończyć po pierwszym zapisie")
+
+        elapsed, cost = first_plan(publish_once, data, 18.5)
+        self.assertGreaterEqual(elapsed, 0)
+        self.assertEqual(cost, 42)
+
+    def test_missing_or_unproven_plan_is_a_failure(self):
+        from verify_optimal_roles import first_plan
+
+        with self.assertRaisesRegex(ValueError, "Brak pierwszego zapisu"):
+            first_plan(lambda *args: None, {}, 1)
+        with self.assertRaisesRegex(ValueError, "UNKNOWN"):
+            first_plan(lambda data, seconds, publish: publish(dict(status="UNKNOWN")), {}, 1)

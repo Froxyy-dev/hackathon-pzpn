@@ -26,6 +26,63 @@ def tv(key, r, a, b, home=None):
 
 
 class SolverTests(unittest.TestCase):
+    def test_compact_matching_layers_preserve_every_marginal(self):
+        from itertools import combinations
+        import numpy as np
+        from solver.matching_dp import compact_layers, matching_layers, matching_marginals
+
+        n = 7
+        pairs = list(combinations(range(n+1), 2))
+        banned = [{(a+b) % n, (a+b+1) % n} for a, b in pairs]
+        layers = matching_layers(n, pairs, banned, monotonic()+1)
+        size = n * len(pairs)
+        active, compact = compact_layers(size, layers)
+        self.assertLess(len(active), size)
+        rng = np.random.default_rng(42)
+        for _ in range(10):
+            weights = np.exp(rng.normal(size=size))
+            full = matching_marginals(n, layers, weights)
+            result = np.zeros(size)
+            result[active] = matching_marginals(n, compact, weights[active])
+            np.testing.assert_array_equal(result, full)
+
+    def test_role_balance_matches_enumeration(self):
+        from itertools import product, groupby
+        import numpy as np
+        from solver.role_weights import role_balance
+
+        # Każda kolumna odpowiada innemu układowi znanych ról jednego klubu.
+        roles = np.array(list(product((-1, 0, 1), repeat=5))).T
+        for limit in (1, 2, 3):
+            legal = np.array([s for s in product((-1, 1), repeat=5)
+                              if all(len(list(group)) <= limit for _, group in groupby(s))])
+            result = role_balance(roles, limit)
+            for column, actual in zip(roles.T, result.T):
+                valid = legal[np.all((column == 0) | (legal == column), axis=1)]
+                expected = valid.mean(axis=0) if len(valid) else column
+                np.testing.assert_allclose(actual, expected)
+
+    def test_streak_weights_keep_every_date_available(self):
+        from itertools import combinations
+        import numpy as np
+        from solver.role_weights import streak_preferences
+
+        data = case(teams=list("ABCDE"), allow_byes=True,
+                    home_required=[dict(team="A", rounds=[1, 2, 3])],
+                    home_forbidden=[dict(team="B", rounds=[4])])
+        pairs = list(combinations(range(6), 2))
+        variants = streak_preferences(data, pairs)
+        self.assertEqual(len(variants), 3)
+        for weights in variants:
+            self.assertTrue(np.all(weights > 0))
+            row = weights.reshape(5, -1)[3]
+            self.assertLess(row[pairs.index((0, 1))], row[pairs.index((0, 2))])
+        data["legs"] = 2
+        data["home_required"][0]["rounds"] = [6, 7, 8]
+        for weights in streak_preferences(data, pairs):
+            row = weights.reshape(5, -1)[3]
+            self.assertGreater(row[pairs.index((0, 1))], row[pairs.index((0, 2))])
+
     def test_date_bound_against_every_two_round_repair(self):
         from itertools import combinations, product
         from solver.host_changes import date_change_bound

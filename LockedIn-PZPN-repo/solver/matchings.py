@@ -8,9 +8,10 @@ from ortools.sat.python import cp_model as cp
 from check import validate
 
 from .bye_dates import balanced_byes
-from .matching_dp import matching_layers, matching_marginals, matching_support
+from .matching_dp import compact_layers, matching_layers, matching_marginals, matching_support
 from .model import SUCCESS, engine, worker_count
 from .orientation import orient_dates
+from .role_weights import streak_preferences
 
 
 def supported_dates(n, pairs, layers, until):
@@ -192,6 +193,12 @@ def likely_dates(n, pairs, layers, until, *, preferences=()):
     import numpy as np
 
     size = n * len(pairs)
+    # W dużych ligach większość z n terminów każdej pary jest niedostępna.
+    # Dla nieaktywnych dat udział pozostaje zerem we wszystkich iteracjach.
+    active = slice(None)
+    if n >= 19 and layers:
+        active, layers = compact_layers(size, layers)
+    shares = np.zeros(size)
     rng = np.random.default_rng(42)
     start = monotonic()
     # W największej lidze jedna iteracja jest droższa. Dajemy próbie
@@ -232,7 +239,8 @@ def likely_dates(n, pairs, layers, until, *, preferences=()):
             # Preferencja dotyczy skojarzenia. W ilorazie poniżej
             # usuwamy wyłącznie wiadomość od pary, zachowując preferencję.
             local = weights if bias is None else weights * bias
-            q = matching_marginals(n, layers, local).reshape(n, -1)
+            shares[active] = matching_marginals(n, layers, local[active])
+            q = shares.reshape(n, -1)
             if q.max(axis=0).min() > 0.5:
                 # Dwie pary z tym samym klubem w tej samej kolejce nie mogą
                 # mieć jednocześnie udziału ponad połowę. Sprawdź też pokrycie
@@ -306,6 +314,8 @@ def try_byes(n, pairs, banned, byes, until, *, data=None):
     # rzadko uzgadnia wszystkie kolejki w czasie tej próby.
     if n > 17:
         preferences = stadium_preferences(data, pairs, layers) if data else ()
+        if data and n >= 25:
+            preferences += streak_preferences(data, pairs)
         dates = likely_dates(n, pairs, layers, until, preferences=preferences)
         if dates:
             return dates

@@ -160,3 +160,20 @@ def matching_support(n, pairs, layers, until):
                     key = (k, other) if k < other else (other, k)
                     together[t][key] = together[t].get(key, 0) + count
     return singles, together
+
+
+def compact_layers(size, layers):
+    """Przenumeruj daty par występujące w choć jednym skojarzeniu.
+
+    Kolejne sumowania przez bincount potrzebują wtedy miejsca tylko
+    na dostępne daty. Tablica active pozwala odtworzyć pełny układ.
+    """
+    import numpy as np
+
+    used = np.zeros(size, dtype=bool)
+    for _, _, edges in layers:
+        used[edges] = True
+    active = np.flatnonzero(used)
+    index = np.empty(size, dtype=np.intp)
+    index[active] = np.arange(len(active))
+    return active, [(parent, child, index[edges]) for parent, child, edges in layers]

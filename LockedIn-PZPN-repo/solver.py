@@ -2494,7 +2494,9 @@ def solve(data, seconds=None, on_result=None):
                     quality.improve(end)
                     return result
                 remaining = end-monotonic()
-            until = monotonic() + min(2.6, 0.45 * remaining)
+            # Dla rzadkiej TV pierwszy plan jest już na dysku. Daj więcej
+            # czasu na ciaśniejsze limity przerw przy wolnych terminach par.
+            until = monotonic() + min(4.6 if sparse else 2.6, 0.45 * remaining)
             if quality.bounded_start(until, short_budget=remaining < 7) or initial:
                 quality.improve(end)
                 return result

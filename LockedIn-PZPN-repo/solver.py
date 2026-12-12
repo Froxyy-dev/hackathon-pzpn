@@ -713,24 +713,24 @@ def round_trade(games, picks, rounds, teams, deadline, limits=None):
 
 
 def repair_options(data, affected, options, deadline):
-    """Uszereguj dodatkowe terminy i zachowaj najtańszy znaleziony układ par."""
+    """Uszereguj dodatkowe terminy i układy według liczby przenoszonych par."""
     if len(affected) not in (2, 3) or not options or min(affected) <= data["played_rounds"]:
-        return options, None
+        return options, []
     schedules = {}
     previous = {}
     for game in data["previous_schedule"]:
         previous[frozenset((game["home"], game["away"]))] = game["round"]
         schedules.setdefault(game["round"], []).append((game["home"], game["away"]))
     costs = {}
-    best = None
+    plans = []
     for extra in options:
         rounds = sorted(affected | {extra})
         limits = trade_limits(data, previous, rounds)
         cost, plan = round_trade(schedules, data["tv_picks"], rounds, data["teams"], deadline, limits)
         costs[extra] = cost
-        if plan and (best is None or cost < costs[best[0]]):
-            best = extra, plan
-    return sorted(options, key=costs.get), best
+        if plan:
+            plans.append((cost, extra, plan))
+    return sorted(options, key=costs.get), sorted(plans, key=lambda p: p[0])
 
 
 def repair_hosts(data):
@@ -786,6 +786,74 @@ def repair_hosts(data):
                 penalties={"breaks": metrics["breaks"]}, conflict=[])
 
 
+def orient_plan(data, plan, until):
+    """Ustal gospodarzy dla znanych terminów. Jedna zmienna na parę."""
+    model = cp.CpModel()
+    assigned = {frozenset((a, b)): t for a, b, t in plan if b is not None}
+    n = len(data["teams"])
+    roles = {a: [None] * (n - 1 + n % 2) for a in data["teams"]}
+    fixtures, flips = [], []
+    moved = 0
+    for old in data["previous_schedule"]:
+        a, b = old["home"], old["away"]
+        t = assigned.get(frozenset((a, b)), old["round"])
+        keep = model.new_bool_var("")
+        roles[a][t-1], roles[b][t-1] = keep, ~keep
+        fixtures.append((t, a, b, keep))
+        if old["round"] <= data["played_rounds"]:
+            model.add(keep == 1)
+        elif t == old["round"]:
+            flips.append(~keep)
+        else:
+            # Przeniesiona para kosztuje jeden niezależnie od gospodarza.
+            moved += 1
+
+    limit = data.get("max_streak", 3)
+    for row in roles.values():
+        for start in range(len(row) - limit):
+            block = row[start:start+limit+1]
+            if all(v is not None for v in block):  # pauza przerywa serię
+                model.add_bool_or(block)
+                model.add_bool_or(~v for v in block)
+
+    def home(team, t):
+        role = roles[team][t-1]
+        return 0 if role is None else role
+
+    for pick in data.get("tv_picks", []) + data.get("new_tv_picks", []):
+        if pick.get("home") is not None:
+            model.add(home(pick["home"], pick["round"]) == 1)
+    for field in ("home_required", "home_forbidden"):
+        for rule in data.get(field, []):
+            for t in rule["rounds"]:
+                model.add(home(rule["team"], t) == int(field == "home_required"))
+    for field in ("security_pairs", "security_groups"):
+        for rule in data.get(field, []):
+            for t in range(1, n + n % 2):
+                model.add(sum(home(a, t) for a in rule["teams"]) <= rule.get("max_home", 1))
+
+    model.minimize(sum(flips))
+    probe = engine(min(0.06, until - monotonic()))
+    probe.parameters.optimize_with_core = True
+    if probe.solve(model) not in SUCCESS:
+        return None
+    games = []
+    for t, a, b, keep in fixtures:
+        if not probe.value(keep):
+            a, b = b, a
+        games.append(dict(round=t, home=a, away=b))
+    games.sort(key=lambda g: g["round"])
+    # Model ról nie koduje ponownie np. odstępów ani terminów transmisji.
+    # Błąd kandydata odrzuca ten układ, nie przesądza o całej lidze.
+    try:
+        metrics = validate(data, games)
+    except ValueError:
+        return None
+    cost = moved + int(probe.objective_value)
+    return cost, dict(status="FEASIBLE", matches=games,
+                      penalties={"breaks": metrics["breaks"]}, conflict=[])
+
+
 def repair(data, end, publish):
     """K23. Zamroź historię i maksymalizuj liczbę zachowanych spotkań."""
     updated = dict(data, tv_picks=data.get("tv_picks", []) + data.get("new_tv_picks", []))
@@ -793,17 +861,33 @@ def repair(data, end, publish):
     if direct:
         publish(direct)
         return
-    season = Season(updated)
-    model = season.model
-    for gate in season.gates.values():
-        model.add(gate == 1)
-    changes = []
-    # Zmiany gospodarzy są możliwe we wszystkich przyszłych kolejkach.
     picks = data.get("new_tv_picks", [])
     moved = {frozenset(pick["teams"]) for pick in picks}
     affected = {pick["round"] for pick in picks}
     affected.update(game["round"] for game in data["previous_schedule"]
                     if frozenset((game["home"], game["away"])) in moved)
+    # Przed budową pełnego modelu spróbuj rozwiązać sam wybór gospodarzy.
+    options = sorted({g["round"] for g in data["previous_schedule"]
+                      if g["round"] > data["played_rounds"] and g["round"] not in affected})
+    early = None
+    remaining = end - monotonic()
+    if remaining > 1.4 and options:
+        options, plans = repair_options(updated, affected, options,
+                                        monotonic() + min(0.12, remaining * 0.05))
+        until = monotonic() + min(0.16, remaining * 0.08)
+        for moved_count, _, plan in plans:
+            if monotonic() >= until or (early and moved_count >= early[0]):
+                break
+            candidate = orient_plan(data, plan, until)
+            if candidate and (not early or candidate[0] < early[0]):
+                early = candidate
+                publish(early[1])
+
+    season = Season(updated)
+    model = season.model
+    for gate in season.gates.values():
+        model.add(gate == 1)
+    changes = []
     outside = []
     selected = {name for pick in picks for name in pick["teams"]}
     unrelated = []
@@ -828,7 +912,7 @@ def repair(data, end, publish):
                     unrelated.append(slot)
     model.minimize(sum(changes))
 
-    best = len(changes) + 1
+    best = early[0] if early else len(changes) + 1
 
     class RepairResult(cp.CpSolverSolutionCallback):
         def on_solution_callback(self):
@@ -842,28 +926,12 @@ def repair(data, end, publish):
                          penalties={"breaks": metrics["breaks"]}, conflict=[]))
 
     remaining = end - monotonic()
-    options = sorted({number for number, _ in outside})
     if remaining > 1 and outside:
-        options, trade = repair_options(updated, affected, options,
-                                        monotonic() + min(0.12, remaining * 0.05))
-        if trade:
-            extra, plan = trade
-            fixed = model.clone()
-            fixed.add_bool_and([slot for number, slot in outside if number != extra])
-            for a, b, number in plan:
-                if b is not None:
-                    fixed.add(season.pair([a, b])[number-1] == 1)
-            probe = engine(min(0.32, remaining * 0.12))
-            # Każda zmiana kosztuje jeden punkt. Szukamy grup meczów,
-            # których nie da się jednocześnie zachować w starej postaci.
-            probe.parameters.optimize_with_core = True
-            probe.solve(fixed, RepairResult())
-
         if best > 5 and monotonic() < end:
             # Gdy plan zawodzi, wróć do samych terminów TV. Po sukcesie
             # spróbuj innych par w tych samych kolejkach.
             local = model.clone()
-            extra = options.pop(0) if trade and best <= len(changes) else None
+            extra = options.pop(0) if early else None
             local.add_bool_and([slot for number, slot in outside if number != extra])
             if best <= len(changes):
                 local.add(sum(changes) < best)

@@ -360,8 +360,8 @@ class Quality:
             self.matches = alternate.matches
         return status
 
-    def forced_breaks(self):
-        """Każda zmiana fazy naprzemiennej między ustalonymi rolami wymusza przerwę."""
+    def fixed_phases(self):
+        """Znane fazy klubów po sprowadzeniu rewanżów do jesieni."""
         x = self.x
         phases = [{} for _ in x.names]
 
@@ -387,11 +387,12 @@ class Quality:
                 phases[j].setdefault(t, 1-phases[i][t])
             if t in phases[j]:
                 phases[i].setdefault(t, 1-phases[j][t])
-        bounds = []
-        for roles in phases:
-            row = sorted(roles.items())
-            bounds.append(sum(a[1] != b[1] for a, b in zip(row, row[1:])))
-        return bounds
+        return [sorted(roles.items()) for roles in phases]
+
+    def forced_breaks(self):
+        """Każda zmiana fazy między ustalonymi rolami wymusza przerwę."""
+        return [sum(a[1] != b[1] for a, b in zip(row, row[1:]))
+                for row in self.fixed_phases()]
 
     def minimum_slack(self):
         """Nadwyżka wymuszona przez role względem granicy ligi parzystej."""
@@ -406,10 +407,89 @@ class Quality:
         lower = sum(required) - min(2, bounds.count(0)) * self.scale
         return lower + lower % 2 - self.minimum
 
+    def alternating_block(self):
+        """Szukaj n/2 kolejek o wspólnej naprzemienności wszystkich klubów."""
+        x = self.x
+        half = x.n // 2
+        fixed = self.fixed_phases()
+        picks = [((p["round"]-1) % x.r, *map(x.idx.get, p["teams"]))
+                 for p in x.d.get("tv_picks", [])]
+        for start in range(x.r - half + 1):
+            stop = start + half
+            # Przy braku przerw faza klubu w całym przedziale jest stała.
+            known = [{v for t, v in row if start <= t < stop} for row in fixed]
+            if any(len(values) > 1 for values in known):
+                continue
+            edges = [[] for _ in x.names]
+            for t, i, j in picks:
+                if start <= t < stop:
+                    edges[i].append(j)
+                    edges[j].append(i)
+            # Mecz TV łączy kluby o przeciwnych fazach.
+            roles = [None] * x.n
+            stack = [(i, v) for i, values in enumerate(known) for v in values]
+            while stack:
+                i, v = stack.pop()
+                if roles[i] is None:
+                    roles[i] = v
+                    stack.extend((j, 1-v) for j in edges[i])
+                elif roles[i] != v:
+                    break
+            else:
+                if roles.count(0) == roles.count(1) == half:
+                    return start, roles
+        return None
+
+    def block_start(self, until, bounds):
+        """Sprawdź układ dwugrupowy w osobnym modelu ze wszystkimi regułami."""
+        x = self.x
+        block = self.alternating_block()
+        if block is None:
+            return False
+        start, roles = block
+        stop = start + x.n//2
+        model = x.model.clone()
+        for i, phase in enumerate(roles):
+            for t in range(start, stop):
+                model.add(x.h[i][t] == (phase+t) % 2)
+        # Każdy ma dokładnie n/2 możliwych rywali w tym przedziale.
+        # Bez powtórzeń musi spotkać wszystkich z przeciwnej grupy.
+        for i, j in x.pairs:
+            if roles[i] != roles[j]:
+                model.add_exactly_one(x.meet[i, j][start:stop])
+        outside = []
+        for row, bound in zip(self.first, bounds):
+            model.add(sum(row) <= max(2, bound))
+            # Pomijamy też obie granice bloku. Pułap n-4 to próba
+            # uzyskania małej liczby przerw w pozostałych kolejkach.
+            count = sum(row[:max(0, start-1)]) + sum(row[stop:])
+            model.add(count <= 1)
+            outside.append(count)
+        model.add(sum(outside) <= x.n-4)
+        model.minimize(sum(self.counts))
+        if monotonic() >= until:
+            return False
+        solver = engine(until-monotonic())
+        solver.parameters.cp_model_probing_level = 0
+        solver.parameters.max_presolve_iterations = 1
+        solver.parameters.stop_after_first_solution = True
+        if solver.solve(model) not in SUCCESS:
+            return False
+        self.consider(x.extract(solver.value))
+        return True
+
     def bounded_start(self, until, short_budget=False):
         """Szukaj pierwszego terminarza z limitem przerw na klub w jesieni."""
         self.prepare()
         bounds = self.forced_breaks()
+        fixed_pairs = {frozenset(p["teams"]) for p in self.x.d.get("tv_picks", [])}
+        now = monotonic()
+        # Przy nielicznych transmisjach prostszy model zwykle ma więcej
+        # swobody. Obie grupy muszą mieć parzystą liczbę drużyn.
+        if (self.x.n >= 16 and self.x.n % 4 == 0 and until - now >= 1.5
+                and 4 * len(fixed_pairs) >= len(self.x.pairs)):
+            if self.block_start(now + min(0.45, 0.22*(until-now)), bounds):
+                return True
         # Najpierw próbujemy jednej przerwy na klub. W pośrednim
         # wariancie drugą dopuszczamy tylko tam, gdzie ustalone role
         # wymuszają już przynajmniej jedną. Żaden limit nie może zejść
@@ -432,7 +512,6 @@ class Quality:
         # gdy poprzednia próba skończyła się wcześniej, np. po dowodzie.
         attempts.append(([2] * self.x.n, 1.0, False))
         attempts.append(([3] * self.x.n, 1.0, True))
-        fixed_pairs = {frozenset(p["teams"]) for p in self.x.d.get("tv_picks", [])}
         dense = 2 * len(fixed_pairs) >= len(self.x.pairs)
         for limits, fraction, fast_presolve in attempts:
             if monotonic() >= until:

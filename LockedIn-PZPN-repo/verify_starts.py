@@ -18,13 +18,14 @@ def main():
     parser.add_argument("--short", action="store_true")
     variants = parser.add_mutually_exclusive_group()
     variants.add_argument("--split", action="store_true")
+    variants.add_argument("--dense", action="store_true", help="Transmisje ustalają 40, 70, 90 lub 100 procent par")
     variants.add_argument("--dense-random", action="store_true",
                           help="Ustal od połowy do wszystkich par w transmisjach TV")
     args = parser.parse_args()
     if args.count < 1 or args.repeat < 1:
         parser.error("Liczba przypadków i powtórzeń musi być dodatnia.")
     generate = split_instance if args.split else mixed_instance
-    if args.dense_random:
+    if args.dense or args.dense_random:
         generate = dense_instance
     budget = 2.0 if args.short else 2.6
     writer = csv.writer(sys.stdout)

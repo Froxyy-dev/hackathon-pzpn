@@ -169,3 +169,15 @@ Suma przerw spadła z 4608 do 4394. Nowa wersja wygrała w 39 ligach, zremisowa�
 Przykład powtórzenia to `python verify_starts.py --dense-random --size 24 --seed 20000 --count 4 --repeat 2`. W raporcie dla ziaren dających resztę od 4 do 7 przy dzieleniu przez 8 użyto `--short` (2 s), dla pozostałych 2,6 s. Czas w skrypcie obejmuje także budowę modelu. Kolumna `same_as_first` porównuje całe listy meczów.
 
 W dwóch dodatkowych przebiegach dla każdego z 72 wejść v7 wygenerowała identyczne listy spotkań i powtórzyła koszt z raportu. Przy innym obciążeniu maszyny limity czasu mogą zmienić przebieg wyszukiwania.
+
+### Pełny przebieg v6 i v7
+
+[96 lig z transmisjami](../reports/k3-dense-full.csv) powstało przez `python stress.py --dense --seed 17008 --size 24 --count 32 --seconds 5 --output out/seria-24.jsonl` dla rozmiarów 16, 20 i 24 w obu wersjach. Obie uzyskały 96/96 poprawnych wyników. Suma przerw przy pierwszej publikacji spadła z 6270 do 5974, a po pięciu sekundach z 5578 do 5570. Końcowy wynik był lepszy w dwóch ligach i gorszy w jednej. Ta seria pokazuje, że późniejsza optymalizacja może zniwelować dużą część różnicy między pierwszymi wynikami.
+
+### Pierwszy terminarz z podziałem na dwie grupy
+
+[Porównanie v7 i v8](../reports/k3-block.csv) mierzy czas od rozpoczęcia bounded_start na gotowym modelu. Po 16 ziaren 23008–23023 dla 16, 20 i 24 klubów. W wierszach dense użyto `python verify_starts.py --dense --seed 23008 --size 24 --short --count 1 --repeat 2` ze wskazanym ziarnem i rozmiarem. Dla split użyj `--split` zamiast `--dense`, a dla budżetu 2,6 s pomiń `--short`. Skrypt dolicza budowę modelu.
+
+Obie wersje znalazły 48/48 planów. W 24 ligach z rozpoznanym podziałem suma przerw spadła z 1116 do 1056, a średni czas z 0,211 do 0,058 s. W tej grupie 13 planów było lepszych i 11 identycznych pod względem kosztu. W grupie kontrolnej różnił się jeden wynik dla 24 klubów i ziarna 23011. W obu wersjach obowiązywała tam ta sama procedura z limitem czasu.
+
+`python verify_blocks.py` sprawdza 24 pary instancji, po osiem na każdy rozmiar. Dla każdej najpierw sprawdza poprawny plan z podziałem. Następnie zakazuje jednej parze międzygrupowej gry przez cały wykryty przedział. Wymaga odrzucenia modelu pomocniczego oraz poprawnego planu z pełnej procedury. Poprawny układ kontrolny po zamianie dwóch kolejek oraz wyniki solvera przechodzą przez oba walidatory.

@@ -88,3 +88,13 @@ Metoda ma do 150 ms i do 8% pozostałego czasu. Działa tylko dla określonej ro
 Jeżeli transmisje wyznaczają co najmniej połowę wszystkich nieuporządkowanych par w K3, `bounded_start` dodaje do każdego modelu z limitami cel minimalizacji sumy przerw w całym sezonie. Liczymy parę tylko raz, nawet gdy TV ustala obie rundy. Parametr `stop_after_first_solution` kończy wyszukiwanie po pierwszym poprawnym rozwiązaniu. CP-SAT zna więc koszt w trakcie podejmowania decyzji, a zapis planu nie czeka na dowód optymalności. Próg połowy to wybór empiryczny. Przy nielicznych transmisjach wersja z celem częściej wydłużała wyszukiwanie przy niewielkiej zmianie jakości.
 
 Dolna granica przerw wykorzystuje też transmisje bez wskazanego gospodarza. Jeśli na przykład A gra z B wiosną, a stadion A jest wtedy zamknięty, zespół B musi grać w domu. Jesienią w tej samej kolejce gospodarzem jest A. Po sprowadzeniu reguł do jesieni uzupełniamy przeciwną rolę drugiego zespołu i dopiero wtedy liczymy wymuszone zmiany fazy. Sprzeczne wymagania rozstrzyga pełny model.
+
+## Naprzemienne role w długim przedziale kolejek
+
+W K3 dla co najmniej 16 klubów, liczby klubów podzielnej przez cztery i co najmniej jednej czwartej par ustalonych przez TV, solver sprawdza dodatkowy model. Zaczyna tylko wtedy, gdy pozostało co najmniej 1,5 s na pierwszy plan.
+
+Szukamy $n/2$ kolejnych terminów jesieni, w których każdy klub może grać na przemian u siebie i na wyjeździe. Przy tym założeniu każdy klub ma stałą fazę w całym przedziale. Wymuszone role ustalają część faz, a każda transmisja łączy kluby o przeciwnych fazach. Kolorujemy graf transmisji, zaczynając od znanych faz. Próbujemy pierwszego przedziału, w którym wszystkie kluby dostają spójne kolory, po połowie każdego koloru.
+
+Każdy zespół ma dokładnie $n/2$ możliwych rywali i tyle samo terminów w przedziale. Ponieważ nie wolno grać dwukrotnie z tym samym rywalem, wszystkie mecze między grupami muszą się odbyć w tym przedziale. Pozostałe kolejki służą spotkaniom wewnątrz grup. W kopii pełnego modelu ustalamy role w przedziale i wymagamy jednego spotkania dla każdej pary międzygrupowej. Poza przedziałem, z pominięciem jego granic, próbujemy uzyskać co najwyżej jedną przerwę na klub i łącznie co najwyżej $n-4$. W całej jesieni limit wynosi dwie przerwy na klub lub więcej, jeżeli wymuszają to ustalone role.
+
+To próba znalezienia dobrego pierwszego rozwiązania. Podział i limity są lokalne dla kopii modelu. Po niepowodzeniu lub przekroczeniu budżetu (22% czasu pozostałego na start, maksymalnie 0,45 s) solver przechodzi do standardowych prób.

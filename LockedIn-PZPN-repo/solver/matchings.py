@@ -65,7 +65,9 @@ def matching_layers(n, pairs, banned, until):
         cache = {0: t}
         if visit((1 << (n+1))-1, len(layers)) < 0 or monotonic() >= until:
             return None
-    return [np.asarray(layer, dtype=np.int32).T.copy() for layer in layers]
+    # NumPy używa intp do indeksowania. Konwersję wykonujemy raz,
+    # ponieważ każdą warstwę odczytujemy wielokrotnie przy zmianie wag.
+    return [np.asarray(layer, dtype=np.intp).T.copy() for layer in layers]
 
 
 def matching_marginals(n, layers, weights):
@@ -223,28 +225,27 @@ def likely_dates(n, pairs, layers, until):
     import numpy as np
 
     size = n * len(pairs)
-    weights = np.ones(size)
     rng = np.random.default_rng(42)
     start = monotonic()
-    restart_until = start + min(1.2, 0.12 * (until-start))
+    restart_until = start + min(1.8, 0.16 * (until-start))
     choices = iter(())
-    for attempt in range(20):
+    for attempt in range(9):
         if attempt and monotonic() >= restart_until:
             return None
-        # Dwie próby z preferowaną datą i jedna ze zmianą wszystkich wag.
-        # Pierwszy przebieg ma równe wagi, żeby wyznaczyć kolejność prób.
-        preferred = next(choices, None) if attempt % 3 else None
+        # Najpierw równe wagi, potem dwie próby z wyróżnioną datą.
+        # Dłuższe przebiegi zaczynamy raz od równych wag, a następnie
+        # od różnych rozkładów generowanych w powtarzalnej kolejności.
+        short = attempt < 3
+        preferred = next(choices, None) if attempt in (1, 2) else None
+        weights = np.ones(size) if attempt <= 3 else np.exp(rng.normal(0, 1.25, size))
         if preferred is not None:
-            weights.fill(1.0)
             # Kolejne bloki wag odpowiadają kolejnym kolejkom.
             # Zmniejsz wagę innych terminów tej samej pary.
             pair = preferred % len(pairs)
             weights[pair::len(pairs)] = 1e-8
             weights[preferred] = 1e8
-        elif attempt:
-            weights = np.exp(rng.normal(size=size))
 
-        for step in range(80):
+        for step in range(80 if short else 250):
             # Pierwsze 60 iteracji dostaje czas nawet w dużej lidze.
             deadline = until if attempt == 0 and step < 60 else restart_until
             if monotonic() >= deadline:
@@ -259,7 +260,15 @@ def likely_dates(n, pairs, layers, until):
             # Usuń wpływ starej wagi i zsumuj szanse w pozostałych kolejkach.
             odds = q / np.maximum(1e-10, 1-q) / weights.reshape(n, -1)
             others = (odds.sum(axis=0)-odds).ravel()
-            weights = np.sqrt(weights / np.maximum(1e-10, others))
+            others = np.maximum(1e-10, others)
+            # Średnia geometryczna starej wagi i nowej propozycji 1/others.
+            # W długim przebiegu co 50 kroków zwiększamy od początku
+            # wpływ propozycji, żeby wyjść z powtarzających się układów.
+            if short:
+                weights = np.sqrt(weights / others)
+            else:
+                alpha = 0.35 + 0.55 * (step % 50) / 50
+                weights = weights**(1-alpha) / others**alpha
             if preferred is not None:
                 weights[preferred] *= 1e6
             np.clip(weights, 1e-10, 1e10, out=weights)

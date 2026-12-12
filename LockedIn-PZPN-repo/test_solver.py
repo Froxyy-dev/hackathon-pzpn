@@ -181,6 +181,21 @@ class SolverTests(unittest.TestCase):
             self.assertTrue(np.all(np.delete(weights[:, pair], t) < 1))
             self.assertTrue(np.all(np.delete(weights, pair, axis=1) == 1))
 
+    def test_weighted_dates_solve_a_stalled_round_assignment(self):
+        from unittest.mock import patch
+        from solver.matchings import restricted_schedule
+        from verify_restricted_dates import restricted_dates, measure
+
+        # Regresja z generatora. Stałe tłumienie wag nie dawało pełnego
+        # pokrycia. Zamrożony zegar izoluje wynik od obciążenia maszyny.
+        data, _ = restricted_dates(17, 201013, 4)
+        now = monotonic()
+        with patch("solver.matchings.monotonic", return_value=now), \
+                patch("solver.matchings.supported_dates", side_effect=AssertionError):
+            games = restricted_schedule(data, now + 10)
+        self.assertIsNotNone(games)
+        measure(data, games)
+
     def test_restricted_dates_with_different_widths(self):
         from verify_restricted_dates import restricted_dates, measure
 

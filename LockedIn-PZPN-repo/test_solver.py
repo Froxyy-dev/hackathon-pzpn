@@ -26,6 +26,65 @@ def tv(key, r, a, b, home=None):
 
 
 class SolverTests(unittest.TestCase):
+    def test_date_bound_against_every_two_round_repair(self):
+        from itertools import combinations, product
+        from solver.host_changes import date_change_bound
+        from verify_fresh import circle
+
+        for names in ("ABC", "ABCD"):
+            old = [g for g in circle(list("ABCD"), 1)
+                   if g["home"] in names and g["away"] in names]
+            future = [g for g in old if g["round"] > 1]
+            data = case(teams=list(names), allow_byes=len(names) == 3,
+                        mode="in_season", previous_schedule=old, played_rounds=1,
+                        home_forbidden=[dict(id="B", team=future[0]["home"], rounds=[2])])
+            bound = date_change_bound(data)
+            self.assertEqual(bound, len(future))
+            costs = []
+            for first in combinations(range(len(future)), len(future)//2):
+                for flips in product((False, True), repeat=len(future)):
+                    games = [g for g in old if g["round"] == 1]
+                    for i, g in enumerate(future):
+                        h, a = g["home"], g["away"]
+                        if flips[i]:
+                            h, a = a, h
+                        games.append(dict(round=2 if i in first else 3, home=h, away=a))
+                    if first == tuple(range(len(first))):
+                        continue
+                    try:
+                        validate(data, games)
+                    except ValueError:
+                        continue
+                    costs.append(sum(g not in games for g in future))
+            self.assertEqual(min(costs), bound)
+            g = future[0]
+            data["new_tv_picks"] = [tv("T", 2, g["home"], g["away"], g["away"])]
+            self.assertEqual(date_change_bound(data), bound + 1)
+            data["new_tv_picks"][0]["round"] = 3
+            self.assertIsNone(date_change_bound(data))
+
+    def test_host_optimum_can_skip_full_search(self):
+        from unittest.mock import patch
+        from solver.host_changes import date_change_bound
+        from verify_host_changes import generate, measure
+
+        data = generate(16, 381000)
+        self.assertIsNone(repair_hosts(data))
+        with patch("solver.repairs.Season", side_effect=AssertionError):
+            result = solve(data, seconds=2)
+        self.assertLessEqual(measure(data, result["matches"]), date_change_bound(data))
+
+    def test_feasible_roles_are_no_proof(self):
+        from unittest.mock import patch
+        from solver.orientation import cp, orient_plan
+        from verify_fresh import circle
+
+        data = case(previous_schedule=circle(list("ABCDEFGH"), 1), played_rounds=1)
+        with patch("solver.orientation.engine") as engine:
+            engine.return_value.solve.return_value = cp.FEASIBLE
+            self.assertIsNone(orient_plan(data, [], monotonic()+1, optimal_only=True))
+            engine.return_value.value.assert_not_called()
+
     def test_in_season_never_rebuilds_an_unsupported_season(self):
         from unittest.mock import patch
 

@@ -338,3 +338,13 @@ Status OPTIMAL kończy wyszukiwanie. Przy FEASIBLE zachowujemy najlepszy poprawn
 W v25 dla okna co najmniej dziesięciu kolejek, gdy akceptujemy także nieoptymalny przydział dat, model uwzględnia serie wynikające z historii, wskazanych gospodarzy i zamknięć stadionów. Jeżeli stadion A jest zamknięty i A gra z B w tej kolejce, to B musi być gospodarzem. Suma zmiennych terminów opisujących ten warunek w jednej kolejce jest zerem albo jedynką, bo klub nie może grać dwa razy. Przy pauzie żadna z ról nie jest wymuszona przez zamknięcie stadionu. Gdy w każdym terminie okna długości limit+1 znana jest stała lub warunkowa przesłanka tej samej roli, suma jej wystąpień nie może przekroczyć limitu. Jest to warunek konieczny. Pozostałe decyzje sprawdza model gospodarzy i walidator.
 
 Koszt przy zmianie dat liczymy jako liczbę przeniesionych par plus sumę zmian gospodarza w pozostałych parach. W pełnym modelu liczymy bezpośrednio sumę wskaźników zmian. W obu przypadkach odczytujemy całkowitą wartość wyrażenia z rozwiązania CP-SAT. Obcięcie zmiennoprzecinkowej wartości celu mogło zaniżyć wynik o jeden i wykluczyć poszukiwanie poprawy o dokładnie jedną zmianę.
+
+## K23 przy zachowanych terminach transmisji
+
+Jeśli wszystkie pary wskazane przez TV mają już odpowiednie daty, najpierw sprawdzamy wymuszone zamiany gospodarzy. Gdy to nie wystarcza, CP-SAT dobiera gospodarzy przy stałych terminach i minimalizuje liczbę odwróconych spotkań. Zapisujemy wynik po sprawdzeniu przez walidator. Do zakończenia całej naprawy potrzebujemy jeszcze dowodu, że przeniesienie spotkań nie da tańszego rozwiązania.
+
+Niech K oznacza liczbę przyszłych meczów, które muszą zmienić gospodarza lub datę, bo dotychczasowy gospodarz ma zamknięty stadion albo rywal musi być gospodarzem. Każdy mecz liczymy tylko raz. Przy zmianie dat co najmniej dwie kolejki tracą pierwotne pary, bo liczba spotkań w kolejce jest stała. W lidze parzystej każda taka kolejka traci co najmniej dwie pary. Gdyby usunąć tylko jedną, do gry zostałyby te same dwa kluby. Przy pauzie wystarczy jedna para. Oznaczmy to minimum przez m.
+
+W kolejce t spośród K wymuszonych zmian liczymy te, których daty nie blokuje TV. Oznaczmy ich liczbę przez f(t). Utrata par kosztuje dodatkowo co najmniej max(0, m − f(t)). Do K dodajemy dwie najmniejsze takie wartości z przyszłych kolejek. Jeśli optimum dla stałych dat nie przekracza tej granicy, jest globalnie optymalne. Gdy wynik jest droższy, kontynuujemy poszukiwanie w pełnym modelu. Sam status FEASIBLE nie potwierdza optimum.
+
+Kod znajduje się w [host_changes.py](../solver/host_changes.py), [orientation.py](../solver/orientation.py) i [repairs.py](../solver/repairs.py). [Pomiary v70](../reports/k23-v70.md) dotyczą pierwszego zapisu.

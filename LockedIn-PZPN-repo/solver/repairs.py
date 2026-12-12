@@ -6,62 +6,10 @@ from ortools.sat.python import cp_model as cp
 
 from check import validate
 
+from .host_changes import date_change_bound, repair_hosts
 from .model import Season, engine
 from .orientation import orient_plan
 from .trades import repair_options, trade_limits
-
-
-def repair_hosts(data):
-    """Przy stałych terminach szukaj naprawy z dowodem minimalności."""
-    picks = data.get("tv_picks", []) + data.get("new_tv_picks", [])
-    dates = {frozenset((g["home"], g["away"])): g["round"]
-             for g in data["previous_schedule"]}
-    if any(dates.get(frozenset(p["teams"])) != p["round"] for p in picks):
-        return None
-    required = {(pick["round"], pick["home"]) for pick in picks
-                if pick.get("home") is not None}
-    required.update((r, rule["team"]) for rule in data.get("home_required", [])
-                    for r in rule["rounds"])
-    blocked = {(r, rule["team"]) for rule in data.get("home_forbidden", [])
-               for r in rule["rounds"]}
-    games = []
-    for game in data["previous_schedule"]:
-        r, home, away = game["round"], game["home"], game["away"]
-        if (r, home) in blocked or (r, away) in required:
-            home, away = away, home
-        games.append(dict(round=r, home=home, away=away))
-    # Każdy odwrócony mecz musiał zmienić termin lub gospodarza.
-    # Jeśli taki zestaw wystarcza, liczba zmian jest optymalna.
-    try:
-        metrics = validate(data, games)
-    except ValueError:
-        # Gdy trzeba zmienić dokładnie jedną wskazaną parę, jedyną
-        # naprawą o koszcie 1 jest jej odwrócenie (kolejki są pełne).
-        # Jeśli to zawiodło, każda poprawna naprawa za 2 jest optymalna.
-        forced = [g for g, old in zip(games, data["previous_schedule"])
-                  if g["home"] != old["home"]]
-        if len(forced) != 1 or forced[0]["round"] <= data["played_rounds"]:
-            return None
-        target = forced[0]
-        clubs = {target["home"], target["away"]}
-        # Dodatkowa zamiana blisko wymuszonej może przerwać serię H6.
-        for game in games:
-            distance = abs(game["round"] - target["round"])
-            if not 0 < distance <= data.get("max_streak", 3):
-                continue
-            if game["round"] <= data["played_rounds"] or clubs.isdisjoint((game["home"], game["away"])):
-                continue
-            game["home"], game["away"] = game["away"], game["home"]
-            try:
-                metrics = validate(data, games)
-                break
-            except ValueError:
-                game["home"], game["away"] = game["away"], game["home"]
-        else:
-            return None
-    games.sort(key=lambda game: game["round"])
-    return dict(status="FEASIBLE", matches=games,
-                penalties={"breaks": metrics["breaks"]}, conflict=[])
 
 
 def restrict_forced_runs(model, data, meetings, rounds):
@@ -284,7 +232,19 @@ def repair(data, end, publish):
     early = None
     remaining = end - monotonic()
     exact_window = False
-    if remaining > 2 and len(affected) >= 4 and min(affected) > data["played_rounds"]:
+    # Jeśli TV nie wymaga zmiany terminów, spróbuj najpierw ustalić
+    # wyłącznie gospodarzy. Minimalny koszt takiej naprawy porównujemy
+    # z dolną granicą każdej naprawy przenoszącej choć jeden mecz.
+    if remaining > 0.3:
+        bound = date_change_bound(data)
+        if bound is not None:
+            early = orient_plan(data, [], end, max_seconds=0.18, optimal_only=True)
+            if early:
+                publish(early[1])
+                if early[0] <= bound:
+                    return
+
+    if not early and remaining > 2 and len(affected) >= 4 and min(affected) > data["played_rounds"]:
         large = len(affected) > 6 or (len(affected) == 6 and len(data["teams"]) >= 20)
         budget = min(1.05, 0.18*remaining) if len(affected) > 6 else min(0.35, 0.06*remaining)
         dates = repair_dates(data, affected, monotonic() + budget,
@@ -298,7 +258,7 @@ def repair(data, end, publish):
                 early = candidate
                 exact_window = candidate[0] == lower
                 publish(candidate[1])
-    elif remaining > 1.4 and options:
+    elif not early and remaining > 1.4 and options:
         options, plans = repair_options(updated, affected, options,
                                         monotonic() + min(0.12, remaining * 0.05))
         until = monotonic() + min(0.16, remaining * 0.08)

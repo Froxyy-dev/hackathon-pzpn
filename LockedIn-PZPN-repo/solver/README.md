@@ -28,7 +28,7 @@ Przydatny punkt odniesienia to K4. W tym trybie po udanej konstrukcji z pauzami 
 | K3, minimalizacja przerw | [solve_k3](planning.py#L214) przydziela czas na pierwszy plan. [K3Quality](k3.py) szuka pierwszego planu z limitem przerw. Dziedziczy po [Quality](quality.py), która sprawdza wyniki i szuka poprawy. |
 | K5 i L5, przerwy w lidze parzystej | [try_rotation](planning.py#L121) sprawdza wzorzec z minimalną liczbą przerw, gdy nie ma premii K6–K8. [Porównanie wersji](../reports/league-v47.md) pokazuje wpływ na wyniki. |
 | K4, liga z pauzami | [conflicts.py](conflicts.py) sprawdza warunki konieczne. [matchings.py](matchings.py#L115) uzgadnia terminy całego sezonu. [matching_dp.py](matching_dp.py) opisuje dopuszczalne zestawy meczów w pojedynczej kolejce. |
-| K23, zmiana w trakcie sezonu | [repair](repairs.py#L272) zachowuje rozegrane mecze. [trades.py](trades.py) wyklucza niedopuszczalne daty i szuka zamian wśród przyszłych kolejek. |
+| K23, zmiana w trakcie sezonu | [repair](repairs.py#L220) zachowuje rozegrane mecze. [trades.py](trades.py) wyklucza niedopuszczalne daty i szuka zamian wśród przyszłych kolejek. |
 
 ## Wspólne elementy
 

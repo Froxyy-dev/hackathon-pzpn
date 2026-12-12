@@ -85,7 +85,7 @@ def orient_dates(data, games, until, *, minimize_breaks=False):
     return result
 
 
-def orient_plan(data, plan, until, *, max_seconds=0.06):
+def orient_plan(data, plan, until, *, max_seconds=0.06, optimal_only=False):
     """Ustal gospodarzy dla znanych terminów. Jedna zmienna na parę."""
     model = cp.CpModel()
     assigned = {frozenset((a, b)): t for a, b, t in plan if b is not None}
@@ -119,7 +119,8 @@ def orient_plan(data, plan, until, *, max_seconds=0.06):
     probe.parameters.cp_model_probing_level = 0
     probe.parameters.max_presolve_iterations = 1
     probe.parameters.optimize_with_core = True
-    if probe.solve(model) not in SUCCESS:
+    status = probe.solve(model)
+    if status not in SUCCESS or (optimal_only and status != cp.OPTIMAL):
         return None
     games = []
     for t, a, b, keep in fixtures:

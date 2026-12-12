@@ -22,3 +22,26 @@ class FirstPlanTest(unittest.TestCase):
                     with self.assertRaises(Published):
                         solve(data,budget,capture)
                     model.assert_not_called()
+
+
+class SparseTest(unittest.TestCase):
+    def test_components_and_mirror(self):
+        from solver import sparse_circle
+        from time import monotonic
+        from verify_sparse import transposed
+        for n, seed in ((16,95000),(20,95001),(24,95003)):
+            data, _ = transposed(seed,n)
+            first = sparse_circle(data,monotonic()+1)
+            self.assertTrue(first)
+            measure(data,first)
+            self.assertEqual(first, sparse_circle(data,monotonic()+1))
+            self.assertIsNone(sparse_circle(data,monotonic()-1))
+
+    def test_inconsistent_tv_is_not_a_proof(self):
+        from solver import sparse_circle
+        from time import monotonic
+        from verify_sparse import transposed
+        data, _ = transposed(95000,16)
+        pick = data["tv_picks"][0]
+        data["tv_picks"].append(dict(pick,id="other",round=1+pick["round"]%15))
+        self.assertIsNone(sparse_circle(data,monotonic()+1))

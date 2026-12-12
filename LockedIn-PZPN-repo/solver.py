@@ -755,6 +755,140 @@ def rotation(data, until, flip_pivot):
     return games
 
 
+
+def sparse_circle(data, until):
+    """Przy rzadkich transmisjach wyznaczaj pozycje całych składowych grafu TV."""
+    teams = data["teams"]
+    n = len(teams)
+    r = n-1
+    legs = data.get("legs", 1)
+    picks = data.get("tv_picks", [])
+    if n % 2 or not n//2 <= len(picks) < 2*r-3:
+        return None
+    idx = {a:i for i, a in enumerate(teams)}
+    edges = [[] for _ in teams]
+    rules = [[] for _ in teams]
+    for pick in picks:
+        i, j = (idx[a] for a in pick["teams"])
+        t = pick["round"]-1
+        edges[i].append((j, t%r))
+        edges[j].append((i, t%r))
+        if pick.get("home") is not None:
+            rules[idx[pick["home"]]].append((t%r, t<r))
+    for field in ("home_required", "home_forbidden"):
+        for rule in data.get(field,[]):
+            for number in rule["rounds"]:
+                rules[idx[rule["team"]]].append(((number-1)%r, (field=="home_required") == (number<=r)))
+    # Po wybraniu pozycji korzenia pozostałe pozycje w spójnej
+    # składowej są wymuszone przez znane terminy spotkań.
+    seen = set()
+    parts = []
+    for i in sorted(range(n), key=lambda a:-len(edges[a])):
+        if i in seen:
+            continue
+        order = [i]
+        seen.add(i)
+        links = []
+        for a in order:
+            for b, t in edges[a]:
+                if b not in seen:
+                    seen.add(b)
+                    order.append(b)
+                    links.append((a, b, t))
+                elif a < b and (b, a, t) not in links:
+                    links.append((a, b, t))
+        parts.append((order, links))
+    # W kolejce c partner pozycji p ma pozycję 2c-p modulo r.
+    # Wyjątek stanowi mecz z nieruchomym klubem r.
+    opponents = []
+    patterns = [[], []]
+    for c in range(r):
+        row = [(2*c-p) % r for p in range(r)] + [c]
+        row[c] = r
+        opponents.append(row)
+        # Zmiana wzorca odwraca tylko gospodarza meczu z klubem r.
+        rotating = sum(1 << p for p in range(r) if (p-c) % r % 2)
+        for flip in (0, 1):
+            host = r if (c+flip) % 2 else c
+            patterns[flip].append(rotating | (1 << host))
+    all_positions = (1 << n)-1
+    pos = [-1]*n
+
+    def search(k, used):
+        # Pokrycie dokładne. Każda składowa zajmuje rozłączny zbiór pozycji.
+        if monotonic() >= until:
+            return None
+        if k == len(options):
+            names = {p:a for p, a in zip(pos, teams)}
+            games = []
+            for t, c in enumerate(centers):
+                for p in range(n):
+                    if (homes[c] >> p & 1) != reverse:
+                        games.append(dict(round=t+1, home=names[p], away=names[opponents[c][p]]))
+            if legs == 2:
+                games += [dict(round=g["round"]+r, home=g["away"], away=g["home"]) for g in games]
+            try:
+                validate(data, games)
+            except ValueError:
+                return None
+            return games
+        order, choices = options[k]
+        for mask, values in choices:
+            if not used & mask:
+                for i, p in zip(order, values):
+                    pos[i] = p
+                games = search(k+1, used | mask)
+                if games:
+                    return games
+        return None
+
+    # Najpierw porządek naturalny, potem jedna zamiana kolejek,
+    # zaczynając od sąsiednich. Obie orientacje dla każdej kolejności.
+    swaps = [(0, 0)] + [(i, (i+d) % r) for d in range(1, r//2+1) for i in range(r)]
+    for left, right in swaps:
+        centers = list(range(r))
+        centers[left], centers[right] = right, left
+        for flip, reverse in ((0, 0), (0, 1), (1, 0), (1, 1)):
+            homes = patterns[flip]
+            if monotonic() >= until:
+                return None
+            domains = [all_positions]*n
+            for i, req in enumerate(rules):
+                for t, host in req:
+                    mask = homes[centers[t]]
+                    domains[i] &= mask if host != reverse else all_positions ^ mask
+            options = []
+            for order, links in parts:
+                root = order[0]
+                choices = []
+                for p in range(n):
+                    if not (domains[root] >> p & 1):
+                        continue
+                    assigned = {root:p}
+                    used = 1 << p
+                    for a, b, t in links:
+                        q = opponents[centers[t]][assigned[a]]
+                        if b in assigned:
+                            if assigned[b] != q:
+                                break
+                        elif (used >> q & 1) or not (domains[b] >> q & 1):
+                            break
+                        else:
+                            assigned[b] = q
+                            used |= 1 << q
+                    else:
+                        choices.append((used, tuple(assigned[i] for i in order)))
+                if not choices:
+                    break
+                options.append((order, choices))
+            else:
+                options.sort(key=lambda x:(len(x[1]),-len(x[0])))
+                result = search(0, 0)
+                if result:
+                    return result
+    return None
+
+
 def circle_basis(rounds, pivot, modulus):
     """Odtwórz pozycje z sum modulo r. Brak wyniku nie jest dowodem sprzeczności."""
     r = len(rounds)
@@ -2296,7 +2430,10 @@ def solve(data, seconds=None, on_result=None):
         if blocks:
             split = split_schedule(data, *blocks[0], min(end, monotonic()+0.25))
         odd_rotation = odd_league and streak >= (2 if mirrored else 1)
-        if not split and (even_rotation or odd_rotation):
+        sparse = None
+        if not split and even_rotation:
+            sparse = sparse_circle(data, min(end, monotonic()+min(0.1, seconds*0.04)))
+        if not split and not sparse and (even_rotation or odd_rotation):
             until = monotonic() + min(seconds * 0.12, 1.5)
             games = rotation(data, until, 0)
             if even_rotation and not games and monotonic() < until:
@@ -2306,7 +2443,7 @@ def solve(data, seconds=None, on_result=None):
                 publish(dict(status="FEASIBLE", matches=games,
                              penalties={"breaks": stats["breaks"]}, conflict=[]))
                 return result
-        if (not split and (odd_league or even_rotation) and n >= 9
+        if (not split and not sparse and (odd_league or even_rotation) and n >= 9
                 and (data.get("separated_matches") or len(data.get("tv_picks", [])) >= n)
                 and end-monotonic() > 0.1):
             candidate = group_from_roles(data)
@@ -2315,7 +2452,7 @@ def solve(data, seconds=None, on_result=None):
         # Wiele transmisji może określać koło nawet po zmianie kolejności
         # kolejek. Zapisz taki plan przed budową modelu CP-SAT. Dalsze
         # próby z limitem przerw zachowują lepszy z uzyskanych wyników.
-        initial = split
+        initial = split or sparse
         if (not initial and data.get("scored") == ["K3"] and n >= 16 and n % 2 == 0
                 and end-monotonic() > 0.3):
             initial = permuted_circle(data, min(end, monotonic()+0.25))
@@ -2323,6 +2460,8 @@ def solve(data, seconds=None, on_result=None):
             cost = validate(data, initial)["breaks"]
             publish(dict(status="FEASIBLE", matches=initial,
                          penalties={"breaks": cost}, conflict=[]))
+            if sparse and cost == (n-2)*(3 if mirrored else 1):
+                return result
             # Zostaw daty odtworzone z koła. Model ról może poprawić
             # liczbę przerw, ale nie może wycofać pierwszego zapisu.
             if not split and end-monotonic() > 0.2:

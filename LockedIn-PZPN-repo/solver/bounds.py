@@ -54,6 +54,11 @@ def break_lower_bound(phases, rounds, legs):
     constant = {row[0][1] for row, k in zip(phases, forced) if row and k == 0}
     zero = min(2, len(constant) + sum(not row for row in phases))
     required = [max(1, k) for k in forced]
+    # W każdej grupie powtarzających się końców chodzi o liczbę
+    # dwójek. Zamiana ich między klubami nie wpływa na sumę ani parzystość.
+    doubles, preferred = repeated_endpoints(phases, forced, rounds)
+    for i in preferred:
+        required[i] = 2
     base = sum(required) - zero
     autumn = max(base, balanced_breaks(phases, rounds))
     total = autumn
@@ -63,6 +68,10 @@ def break_lower_bound(phases, rounds, legs):
         # jedną taką przerwę, a sama występuje też w rewanżach.
         odd = sum(k % 2 for k in required) - zero
         total = 2 * autumn + max(0, odd - (autumn - base))
+    # Poza dwiema możliwymi stałymi fazami każdy klub potrzebuje co
+    # najmniej jednej zmiany. Przy parzystej liczbie zmian potrzebuje
+    # co najmniej dwóch. W lustrze koszt rośnie wtedy z 3 do 4.
+    total = max(total, (len(phases)-2) * (3 if legs == 2 else 1) + doubles)
     # Na każdej granicy kolejek liczby HH i AA są równe.
     return total + total % 2
 
@@ -103,3 +112,28 @@ def forced_breaks(phases):
     """Każda zmiana fazy między ustalonymi rolami wymusza przerwę."""
     return [sum(a != b for (_, a), (_, b) in zip(row, row[1:]))
             for row in phases]
+
+
+def repeated_endpoints(phases, forced, rounds):
+    """Ile klubów potrzebuje dwóch przerw i komu warto je dopuścić?
+
+    W zbilansowanych kolejkach tyle samo klubów zaczyna i kończy w fazie
+    0, co zaczyna i kończy w fazie 1. W każdej z tych grup co najwyżej
+    jeden klub może zachować fazę przez całą rundę. Pozostałe zmieniają
+    ją parzystą liczbę razy, czyli przynajmniej dwa razy.
+    """
+    counts = [0, 0]
+    preferred = set()
+    reserved = set()
+    for i, (row, changes) in enumerate(zip(phases, forced)):
+        if not row or row[0][0] != 0 or row[-1][0] != rounds-1 or changes % 2:
+            continue
+        phase = row[0][1]
+        counts[phase] += 1
+        # Gdy środek rundy wymusza już zmiany, nie trzeba ich dodawać.
+        if not changes:
+            # Zostaw jednego kandydata do stałej fazy w każdej grupie.
+            if phase in reserved:
+                preferred.add(i)
+            reserved.add(phase)
+    return 2 * max(0, max(counts)-1), preferred

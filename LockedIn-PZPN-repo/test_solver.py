@@ -747,8 +747,11 @@ class SolverTests(unittest.TestCase):
         from unittest.mock import patch
         from solver.planning import solve_k3
 
-        for n, count, seconds, budget in [(24, 35, 18.5, 1.45), (24, 36, 18.5, 4.5),
-                                          (24, 36, 8, 2), (20, 36, 18.5, 1.45)]:
+        for n, count, seconds, bans, budget in [
+            (24, 35, 18.5, True, 1.45), (24, 35, 18.5, False, 4.5),
+            (24, 36, 18.5, True, 4.5), (24, 36, 8, False, 2),
+            (20, 36, 18.5, False, 1.45),
+        ]:
             with self.subTest(n=n, count=count, seconds=seconds):
                 names = [str(i) for i in range(n)]
                 picks = [tv(str(i), g["round"], g["home"], g["away"])
@@ -756,6 +759,8 @@ class SolverTests(unittest.TestCase):
                 # Rewanż pierwszej pary nie zwiększa liczby ustalonych rywali.
                 picks.append(tv("return", n, names[-1], names[0]))
                 data = case(scored=["K3"], teams=names, legs=2, tv_picks=picks)
+                if bans:
+                    data["forbidden_match"] = [dict(id="ban", teams=names[:2], rounds=[7])]
                 with patch("solver.planning.monotonic", return_value=100), \
                      patch.object(K3Quality, "paired_start", return_value=True) as start:
                     self.assertTrue(solve_k3(Season(data), None, None, 100+seconds, self.fail))
@@ -1219,6 +1224,40 @@ class SolverTests(unittest.TestCase):
         phases = [[(0, 1)], [(0, 1)], [(0, 0), (1, 1)], [(0, 0), (2, 1)]]
         self.assertEqual(break_lower_bound(phases, 3, 1), 4)
         self.assertGreaterEqual(break_lower_bound(phases, 3, 2), 10)
+
+    def test_repeated_endpoints_require_even_break_counts(self):
+        from solver.bounds import break_lower_bound, forced_breaks, repeated_endpoints
+
+        phases = [[(0, 1), (6, 1)]] * 3 + [[] for _ in range(5)]
+        self.assertEqual(repeated_endpoints(phases, forced_breaks(phases), 7), (4, {1, 2}))
+        self.assertEqual(break_lower_bound(phases, 7, 1), 10)
+        self.assertEqual(break_lower_bound(phases, 7, 2), 22)
+        # Zmiany wymuszone pośrodku są już uwzględnione. Nie licz ich drugi raz.
+        phases[0] = [(0, 1), (2, 0), (6, 1)]
+        phases[1] = [(0, 1), (5, 1)]
+        self.assertEqual(repeated_endpoints(phases, forced_breaks(phases), 7), (2, set()))
+
+    def test_paired_start_gives_extra_breaks_to_matching_endpoints(self):
+        data = case(scored=["K3"], home_required=[
+            dict(id=club, team=club, rounds=[1, 7]) for club in "FGH"
+        ])
+        quality = K3Quality(Season(data), lambda answer: None)
+        self.assertFalse(quality.paired_start(monotonic()+1, flexible_clubs=3))
+        self.assertFalse(quality.prepared)
+        # Domyślna ćwiartka ligi to dwa kluby. Tu potrzebne są cztery.
+        self.assertTrue(quality.paired_start(monotonic()+2))
+        self.assertEqual(validate(data, quality.matches)["breaks"], 10)
+
+    def test_endpoint_generator_has_feasible_witness_above_basic_bound(self):
+        from verify_k3_endpoints import endpoint_case
+        from solver.bounds import break_lower_bound, fixed_phases
+
+        for seed in (319000, 319001):
+            data, games = endpoint_case(24, seed, 3)
+            self.assertEqual(len(data["home_required"]), 3)
+            bound = break_lower_bound(fixed_phases(data), 23, data["legs"])
+            self.assertEqual(bound, 26 if data["legs"] == 1 else 70)
+            self.assertLessEqual(bound, validate(data, games)["breaks"])
 
     def test_break_lower_bound_never_excludes_witness(self):
         from stress import mixed_instance, split_instance

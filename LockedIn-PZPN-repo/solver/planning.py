@@ -219,12 +219,12 @@ def solve_k3(season, initial, strategy, end, publish):
             return True
         remaining = end - monotonic()
 
-    # W największej lidze przy średnio co najmniej trzech ustalonych
-    # rywalach na klub warto dłużej szukać minimum. Zachowujemy co
-    # najmniej trzy czwarte pozostałego czasu na inne konstrukcje.
+    # W największej lidze dłużej szukamy minimum także przy nielicznych
+    # transmisjach, jeśli nie ma zakazów dat dla par. Na dalsze próby
+    # zostaje co najmniej trzy czwarte pozostałego czasu.
     if not initial and season.n >= 16 and remaining > 7:
         budget = 1.45
-        if season.n >= 24 and many_opponents:
+        if season.n >= 24 and (many_opponents or not season.d.get("forbidden_match")):
             budget = min(4.5, 0.25 * remaining)
         if quality.paired_start(monotonic() + budget, flexible_clubs=0):
             return True

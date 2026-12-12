@@ -6,7 +6,7 @@ from ortools.sat.python import cp_model as cp
 
 from check import validate
 
-from .bounds import forced_breaks
+from .bounds import forced_breaks, repeated_endpoints
 from .model import SUCCESS, engine
 from .quality import Quality
 
@@ -115,9 +115,13 @@ class K3Quality(Quality):
         bounds = forced_breaks(phases)
         if max(bounds) > 1:
             return False
+        doubles, extra = repeated_endpoints(phases, bounds, x.r)
         if flexible_clubs is None:
-            flexible_clubs = x.n // 4
-        order = sorted(range(x.n), key=lambda i: (bounds[i], len(phases[i])))
+            flexible_clubs = max(x.n // 4, doubles)
+        if doubles > flexible_clubs:
+            return False
+        # Pierwszeństwo mają kluby, które inaczej miałyby identyczne role.
+        order = sorted(range(x.n), key=lambda i: (i not in extra, bounds[i], len(phases[i])))
         flexible = set(order[:flexible_clubs])
         # Nieparzysta liczba kolejek zostawia jedną bez pary na końcu
         # lub na początku. Obie próby dzielą jeden budżet czasu.

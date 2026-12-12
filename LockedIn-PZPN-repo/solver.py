@@ -1355,6 +1355,10 @@ def orient_plan(data, plan, until, *, max_seconds=0.06):
     flip_count = sum(flips)
     model.minimize(flip_count)
     probe = engine(min(max_seconds, until - monotonic()))
+    # Przy znanych parach krótki budżet ma wystarczyć na wyszukanie ról.
+    # Ogranicz wstępne upraszczanie i próby wartości zmiennych.
+    probe.parameters.cp_model_probing_level = 0
+    probe.parameters.max_presolve_iterations = 1
     probe.parameters.optimize_with_core = True
     if probe.solve(model) not in SUCCESS:
         return None
@@ -1603,7 +1607,7 @@ def repair(data, end, publish):
                              allow_feasible=large, count_changes=large)
         if dates:
             lower, plan = dates
-            candidate = orient_plan(data, plan, monotonic() + 0.08)
+            candidate = orient_plan(data, plan, min(end, monotonic()+0.17), max_seconds=0.15)
             # Zapisz poprawną naprawę przed budową pełnego modelu.
             # Tylko osiągnięcie granicy pozwala pominąć lokalny etap.
             if candidate:

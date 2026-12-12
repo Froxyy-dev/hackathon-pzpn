@@ -301,3 +301,9 @@ Dla ziaren 75000–75099 z `verify_groups.cases(n, seed)[1]` porównano pierwszy
 `python verify_group_tv.py` bierze poprawny terminarz dwugrupowy, wyznacza na jego podstawie warunki TV i obowiązki gospodarzy, po czym zmienia kolejność klubów na wejściu. Oryginalny terminarz służy wyłącznie do przygotowania i sprawdzenia danych. Na ziarnach 76000–76099 otrzymano 200/200 poprawnych planów przy budżecie 0,5 s dla 24 i 25 klubów. Próba dotyczy przypadków z rozwiązaniem w tej konkretnej rodzinie szablonów.
 
 Dodatkowy eksperyment na ziarnach 77000–77099 obejmował także zamknięcia stadionów, transmisje ze wskazanym gospodarzem i warunki dotyczące rewanżów. Przy budżecie 0,75 s poprawny wynik uzyskano w 198/200 przypadków. Dwa pozostałe (25 klubów, ziarna 77056 i 77085) rozwiązano w około 2,05 s i 3,42 s przy budżecie 18,5 s. Czasy zależą od sprzętu i obciążenia.
+
+## Łączenie ograniczeń w v21
+
+`python verify_group_constraints.py` uruchamia pełne `solve` z budżetem 1 s na syntetyczne wejście. Walidator przyjął wszystkie 800 wyników dla 24 i 25 klubów. W 600 przypadkach na ziarnach 77000–77099 i 78000–78199 generator dodaje zamknięcia stadionów, obowiązki gospodarzy oraz transmisje do terminarza konstrukcyjnego. Pozostałe 200 (79000–79099) korzysta z osobnych konstrukcji w `stress.py`, w tym niezależnie przestawia kluby w meczach międzygrupowych K3. Dochodzą m.in. limity bezpieczeństwa i odstępy.
+
+Przed dodaniem wspólnego modelu z rolami przypadek 79000 dla 25 klubów kończył się UNKNOWN po 18,5 s. W v21 uzyskano poprawny plan po około 0,016 s. Trzy przypadki stadionowe dla 25 klubów (77056, 77085, 78193) zajęły poniżej 0,05 s każdy. Próby sprawdzają wykonalność i poprawność, bez gwarancji minimalnej liczby przerw.

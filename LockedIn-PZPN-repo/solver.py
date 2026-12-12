@@ -1561,6 +1561,24 @@ def matching_conflict(teams, busy):
     return None
 
 
+def role_exclusions(data, rounds):
+    """Sprowadź role do pierwszej rundy. Zakaz gry u siebie pozwala na pauzę."""
+    no_home = [{} for _ in range(rounds)]
+    no_away = [{} for _ in range(rounds)]
+    must_play = [{} for _ in range(rounds)]
+    for field in ("home_required", "home_forbidden"):
+        required = field == "home_required"
+        for rule in data.get(field, []):
+            club, key = rule["team"], rule["id"]
+            for number in rule["rounds"]:
+                leg, t = divmod(number-1, rounds)
+                excluded = no_away if required != bool(leg) else no_home
+                excluded[t][club] = key
+                if required:
+                    must_play[t][club] = key
+    return no_home, no_away, must_play
+
+
 def opponent_conflict(data):
     """Czy każdy klub osobno może przypisać kolejkom wszystkich rywali i pauzę?"""
     teams = data["teams"]
@@ -1587,21 +1605,11 @@ def opponent_conflict(data):
                     if rival is not None:
                         blocked[rival][t].setdefault(club, (pick["id"],))
 
-    # W pierwszej rundzie gospodarz rewanżu musi być gościem.
-    # Klub bez możliwości gry u siebie może nadal pauzować.
-    no_home = [{} for _ in range(rounds)]
-    no_away = [{} for _ in range(rounds)]
-    for field in ("home_required", "home_forbidden"):
-        required = field == "home_required"
-        for rule in data.get(field, []):
-            club, key = rule["team"], rule["id"]
-            for number in rule["rounds"]:
-                leg, t = divmod(number-1, rounds)
-                exclude_away = required != bool(leg)
-                excluded = no_away if exclude_away else no_home
-                excluded[t][club] = key
-                if required and n % 2:
-                    blocked[club][t].setdefault(None, (key,))
+    no_home, no_away, must_play = role_exclusions(data, rounds)
+    if n % 2:
+        for t, row in enumerate(must_play):
+            for club, key in row.items():
+                blocked[club][t].setdefault(None, (key,))
     for t, (home, away) in enumerate(zip(no_home, no_away)):
         for group in (home, away):
             for a, b in combinations(group, 2):
@@ -1711,25 +1719,232 @@ def fit_group_slots(data, games, group, left, right, until):
     for pick in data.get("tv_picks", []):
         a, b = pick["teams"]
         model.add_allowed_assignments([pos[a], pos[b]], plan[(pick["round"]-1) % r])
-    # Dwa kluby z obowiązkiem gry u siebie nie mogą być rywalami.
-    required = {}
-    for rule in data.get("home_required", []):
-        team = rule["team"]
-        for t in rule["rounds"]:
-            date = (t-1) % r
-            for missing in idle[date]:
-                model.add(pos[team] != missing)
-            row = required.setdefault(t, set())
-            if team not in row:
-                for other in sorted(row):
-                    model.add_forbidden_assignments([pos[team], pos[other]], plan[date])
-                row.add(team)
+    # Obaj rywale nie mogą mieć wykluczonej tej samej roli.
+    no_home, no_away, must_play = role_exclusions(data, r)
+    for t in range(r):
+        for a in must_play[t]:
+            for missing in idle[t]:
+                model.add(pos[a] != missing)
+        for excluded in (no_home[t], no_away[t]):
+            for a, b in combinations(excluded, 2):
+                model.add_forbidden_assignments([pos[a], pos[b]], plan[t])
     probe = engine(min(0.12, until-monotonic()))
     probe.parameters.cp_model_probing_level = 0
     if probe.solve(model) not in SUCCESS:
         return None
     rename = {slots[probe.value(pos[a])]: a for a in teams}
     return [dict(round=g["round"], home=rename[g["home"]], away=rename[g["away"]]) for g in games]
+
+
+def fit_role_template(data, games, group, left, right, mask, until):
+    """Przypisz kluby do miejsc o ustalonych rolach wewnątrz i pomiędzy grupami."""
+    n = len(data["teams"])
+    r = n-1+n%2
+    h = len(left)
+    slots = left + [a for a in right if a is not None]
+    index = {a: i for i, a in enumerate(slots)}
+    # Przy parzystym h przesunięcia międzygrupowe mogą użyć innej
+    # permutacji miejsc po każdej stronie. Dla nieparzystego h pierwsze
+    # przesunięcie stanowi część kolejek wewnętrznych i łączy oba układy.
+    def block(t):
+        return 0 if h % 2 or mask & (1 << (t % r)) else 1
+
+    teams = data["teams"]
+    banks = range(1 if h % 2 else 2)
+    domain = [{a: set(range(h if a in group else n)) for a in teams} for _ in banks]
+    rows = [[] for _ in range(r)]
+    home = [set() for _ in range(r*data.get("legs", 1))]
+    for g in games:
+        t = g["round"]-1
+        i, j = index[g["home"]], index[g["away"]]
+        home[t].add(i)
+        if t < r:
+            rows[t].extend(((i, j), (j, i)))
+    for field in ("home_required", "home_forbidden"):
+        for rule in data.get(field, []):
+            for day in rule["rounds"]:
+                t = day-1
+                choices = domain[block(t)][rule["team"]]
+                if field == "home_required":
+                    choices.intersection_update(home[t])
+                else:
+                    choices.difference_update(home[t])
+    for pick in data.get("tv_picks", []):
+        if pick.get("home") is not None:
+            t = pick["round"]-1
+            domain[block(t)][pick["home"]].intersection_update(home[t])
+
+    if len(domain) == 2 and n % 2 == 0:
+        # Obrót obu części międzygrupowych o tę samą liczbę pozycji
+        # nie zmienia żadnej pary. Ustalmy jedno miejsce w pierwszej grupie.
+        links = {a: set() for a in teams}
+        for pick in data.get("tv_picks", []):
+            if block(pick["round"]-1):
+                a, b = pick["teams"]
+                links[a].add(b)
+                links[b].add(a)
+
+        def component(a):
+            seen, todo = {a}, [a]
+            while todo:
+                new = links[todo.pop()] - seen
+                todo.extend(new)
+                seen.update(new)
+            return len(seen)
+
+        anchor = max(sorted(group), key=component)
+        domain[1][anchor].intersection_update({0})
+    # Usuń kolejno zajęte miejsca, pełne grupy i pozycje bez
+    # dopuszczalnego przeciwnika w terminie transmisji.
+    changed = True
+    while changed:
+        changed = False
+        for k in banks:
+            for side in range(2):
+                allowed = set(range(side*h, min((side+1)*h, n)))
+                if sum(s <= allowed for s in domain[k].values()) == len(allowed):
+                    for choices in domain[k].values():
+                        if not choices <= allowed and choices & allowed:
+                            choices.difference_update(allowed)
+                            changed = True
+            single = {next(iter(s)) for s in domain[k].values() if len(s) == 1}
+            for a, choices in domain[k].items():
+                before = len(choices)
+                if before > 1:
+                    choices.difference_update(single)
+                if len(domain) == 2:
+                    sides = {i//h for i in domain[1-k][a]}
+                    choices.intersection_update([i for i in choices if i//h in sides])
+                if not choices:
+                    return None
+                changed |= before != len(choices)
+        for pick in data.get("tv_picks", []):
+            t = (pick["round"]-1) % r
+            x, y = (domain[block(t)][a] for a in pick["teams"])
+            before = len(x)+len(y)
+            x.intersection_update([i for i, j in rows[t] if j in y])
+            y.intersection_update([j for i, j in rows[t] if i in x])
+            changed |= before != len(x)+len(y)
+
+    model = cp.CpModel()
+    positions = [{a: model.new_int_var_from_domain(cp.Domain.from_values(sorted(s)), "")
+                  for a, s in d.items()} for d in domain]
+    for pos in positions:
+        model.add_all_different(list(pos.values()))
+    if len(positions) == 2:
+        for a in teams:
+            side = model.new_bool_var("")
+            for pos in positions:
+                model.add(pos[a] < h).only_enforce_if(side)
+                model.add(pos[a] >= h).only_enforce_if(~side)
+
+    def options(a, b, t):
+        d = domain[block(t)]
+        return [(i, j) for i, j in rows[t] if i in d[a] and j in d[b]]
+
+    for pick in data.get("tv_picks", []):
+        a, b = pick["teams"]
+        t = (pick["round"]-1) % r
+        pos = positions[block(t)]
+        model.add_allowed_assignments([pos[a], pos[b]], options(a, b, t))
+    for rule in data.get("forbidden_match", []):
+        a, b = rule["teams"]
+        for day in rule["rounds"]:
+            t = (day-1) % r
+            forbidden = options(a, b, t)
+            if forbidden:
+                pos = positions[block(t)]
+                model.add_forbidden_assignments([pos[a], pos[b]], forbidden)
+
+    # Stałe role wynikają z dziedzin. Zmienne są potrzebne tylko tam,
+    # gdzie różne pozycje klubu dają różne role w tej samej kolejce.
+    flags = {}
+    for field in ("security_groups", "security_pairs"):
+        for rule in data.get(field, []):
+            for t, hosts in enumerate(home):
+                k = block(t)
+                limit = rule.get("max_home", 1)
+                variable = []
+                for a in rule["teams"]:
+                    choices = domain[k][a]
+                    if choices <= hosts:
+                        limit -= 1
+                    elif choices & hosts:
+                        variable.append(a)
+                if limit < 0:
+                    return None
+                if len(variable) <= limit:
+                    continue
+                for a in variable:
+                    if (a, t) not in flags:
+                        bit = model.new_bool_var("")
+                        flags[a, t] = bit
+                        model.add_allowed_assignments([positions[k][a], bit],
+                                                      [(i, int(i in hosts)) for i in domain[k][a]])
+                model.add(sum(flags[a, t] for a in variable) <= limit)
+
+    dates = {}
+    cross = [t for t in range(r) if block(t)]
+
+    # Przy spójnym przedziale kolejek międzygrupowych dzień meczu
+    # to przesunięcie między pozycjami modulo h. W pozostałych
+    # przypadkach tabelę (pozycja, pozycja, dzień) tworzymy z szablonu.
+    def date(pair):
+        key = tuple(sorted(pair))
+        if key not in dates:
+            a, b = key
+            day = model.new_int_var(0, r-1, "")
+            choices = []
+            for k, pos in enumerate(positions):
+                allowed = [(i, j, t) for t in range(r) if block(t) == k for i, j in options(a, b, t)]
+                if allowed:
+                    choices.append((k, pos, allowed))
+            if not choices:
+                model.add(False)
+            if len(choices) == 2:
+                inside = model.new_bool_var("")
+            for k, pos, allowed in choices:
+                if len(choices) == 1:
+                    if k == 1 and len(cross) == h and cross[-1]-cross[0] == h-1 and (
+                            max(domain[k][a]) < h <= min(domain[k][b]) or
+                            max(domain[k][b]) < h <= min(domain[k][a])):
+                        x, y = (a, b) if max(domain[k][a]) < h else (b, a)
+                        wrap = model.new_bool_var("")
+                        model.add(day == cross[0] + pos[y]-h-pos[x]+h*wrap)
+                        model.add(day >= cross[0])
+                        model.add(day <= cross[-1])
+                    else:
+                        model.add_allowed_assignments([pos[a], pos[b], day], allowed)
+                else:
+                    table = model.add_allowed_assignments([pos[a], pos[b], day], allowed)
+                    table.only_enforce_if(inside if k == 0 else ~inside)
+            dates[key] = day
+        return dates[key]
+
+    for rule in data.get("separated_matches", []):
+        a, b = map(date, rule["matches"])
+        gap = rule["min_gap"]
+        upper = r-gap if data.get("legs", 1) == 2 else r-1
+        if gap > upper:
+            return None
+        diff = model.new_int_var(gap, upper, "")
+        model.add_abs_equality(diff, a-b)
+    if monotonic() >= until:
+        return None
+    probe = engine(until-monotonic())
+    probe.parameters.cp_model_probing_level = 0
+    if probe.solve(model) not in SUCCESS:
+        return None
+    names = [{slots[probe.value(pos[a])]:a for a in teams} for pos in positions]
+    result = []
+    for g in games:
+        rename = names[block(g["round"]-1)]
+        result.append(dict(round=g["round"], home=rename[g["home"]], away=rename[g["away"]]))
+    try:
+        validate(data, result)
+    except ValueError:
+        return None
+    return result
 
 
 def split_schedule(data, group, mask, until):
@@ -1772,6 +1987,10 @@ def split_schedule(data, group, mask, until):
     if data.get("legs", 1) == 2:
         games += [dict(round=g["round"]+r, home=g["away"], away=g["home"]) for g in games]
 
+    if (data.get("separated_matches") or len(data.get("tv_picks", [])) >= n) and monotonic() < until:
+        candidate = fit_role_template(data, games, group, left, right, mask, until)
+        if candidate:
+            return candidate
     if data.get("tv_picks"):
         assigned = {frozenset((g["home"], g["away"])): g["round"] for g in games[:n*(n-1)//2]}
         if any(assigned[frozenset(p["teams"])] != (p["round"]-1) % r+1 for p in data["tv_picks"]):

@@ -182,3 +182,13 @@ Powtarzamy obliczenie od końca sezonu i porównujemy oba plany z pierwotną kon
 Jeżeli termin transmisji nie pasuje do pierwotnej kolejności klubów, `fit_group_slots` przypisuje klubom różne pozycje w tym samym szablonie. Dla każdej transmisji dozwolone pary pozycji pochodzą z odpowiedniej kolejki szablonu. Kluby wykrytej grupy trafiają do pierwszej połowy pozycji. Jeśli trzeba ją uzupełnić, model sam wybiera dodatkowy klub. Obowiązek gry u siebie wyklucza pozycję z pauzą i spotkanie z innym klubem, który w tej samej kolejce także musi być gospodarzem.
 
 Osobny krok dobiera gospodarzy, a pełna walidacja decyduje o przyjęciu planu. Brak przypisania w tym szablonie pozostawia otwartą możliwość znalezienia rozwiązania przez model ogólny.
+
+## Wspólny wybór terminów i ról w grupach
+
+W v21 `role_exclusions` sprowadza wykluczenia ról z obu rund do pierwszej. Jeżeli oba kluby mają wykluczoną tę samą rolę, nie mogą grać ze sobą w tej kolejce. Dotyczy to również dwóch zamkniętych stadionów. Pauzę wyklucza tylko obowiązek gry u siebie.
+
+Dla licznych transmisji lub ograniczeń odstępów `fit_role_template` próbuje od razu przypisać kluby do miejsc o znanych przeciwnikach i rolach. Przy parzystej liczbie klubów w grupie można niezależnie permutować miejsca w meczach wewnętrznych i międzygrupowych, zachowując przynależność do grupy. Przy nieparzystej liczbie obie części łączy wspólna permutacja. W lidze parzystej z niezależnymi permutacjami jedno miejsce międzygrupowe jest ustalone. Jednoczesny obrót obu grup pozostawia wszystkie mecze bez zmian.
+
+Przed CP-SAT usuwamy pozycje wykluczone przez role, zajęte miejsca, zapełnienie grupy oraz brak rywala na potrzeby transmisji. W modelu każdy klub zajmuje jedną pozycję w każdej części, a ograniczenie AllDifferent zapobiega kolizjom. Tabele pozycji opisują transmisje i zakazy. Zmienne gospodarzy są potrzebne tylko dla nierozstrzygniętych limitów bezpieczeństwa. Daty tworzymy dla par z warunkami odstępu. Dla par międzygrupowych w kolejnych terminach datę można wyznaczyć bez tabeli jako różnicę pozycji modulo rozmiar grupy. W dwóch rundach minimalny odstęp g oznacza g ≤ |t₁−t₂| ≤ r−g, gdzie r jest liczbą kolejek pierwszej rundy.
+
+To ograniczona rodzina rozwiązań. Walidacja obejmuje cały terminarz, w tym długości serii. Gdy przypisanie zawiedzie, pozostają wcześniejszy model ze swobodnym wyborem gospodarzy i pełne wyszukiwanie.

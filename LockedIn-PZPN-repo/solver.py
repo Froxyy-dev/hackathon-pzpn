@@ -546,6 +546,63 @@ class Quality:
                 return True
         return False
 
+    def open_start(self, until):
+        """K3. Znieś indywidualne limity, nadal minimalizując sumę przerw."""
+        model = self.x.model.clone()
+        model.minimize(sum(self.counts))
+        probe = engine(0.58 * (until-monotonic()))
+        probe.parameters.cp_model_probing_level = 0
+        probe.parameters.max_presolve_iterations = 1
+        if probe.solve(model) not in SUCCESS:
+            return False
+        games = self.x.extract(probe.value)
+        if until - monotonic() > 0.15:
+            other = self.reorient(games, until)
+            if other and validate(self.x.d, other)["breaks"] < validate(self.x.d, games)["breaks"]:
+                games = other
+        self.consider(games)
+        return True
+
+    def reorient(self, games, until):
+        """Parzyste K3. Przy ustalonych datach jeden bit wybiera gospodarza pary."""
+        x = self.x
+        model = cp.CpModel()
+        roles = {a: [None] * x.r for a in x.names}
+        fixtures = []
+        for game in games:
+            t = game["round"] - 1
+            if t >= x.r:
+                continue
+            a, b = game["home"], game["away"]
+            keep = model.new_bool_var("")
+            roles[a][t], roles[b][t] = keep, ~keep
+            fixtures.append((t, a, b, keep))
+        costs = []
+        for row in roles.values():
+            if x.legs == 2:
+                row.extend([~v for v in row])
+            limit_runs(model, row, x.d.get("max_streak", 3))
+            # Przerwa jesienią powtarza się w rewanżach. Styk liczymy raz.
+            for t in range(1, x.r+x.legs-1):
+                cost = model.new_bool_var("")
+                model.add(row[t-1] != row[t]).only_enforce_if(~cost)
+                costs.append(cost * (x.legs if t < x.r else 1))
+        role_rules(model, x.d, roles)
+        model.minimize(sum(costs))
+        probe = engine(until-monotonic())
+        probe.parameters.cp_model_probing_level = 0
+        probe.parameters.linearization_level = 2
+        if probe.solve(model) not in SUCCESS:
+            return None
+        result = []
+        for t, a, b, keep in fixtures:
+            if not probe.value(keep):
+                a, b = b, a
+            result.append(dict(round=t+1, home=a, away=b))
+        if x.legs == 2:
+            result += [dict(round=g["round"]+x.r, home=g["away"], away=g["home"]) for g in result]
+        return result
+
     def improve(self, end):
         if self.best[0] == 0 or monotonic() >= end:
             return
@@ -1077,6 +1134,35 @@ def repair_hosts(data):
                 penalties={"breaks": metrics["breaks"]}, conflict=[])
 
 
+def limit_runs(model, row, limit):
+    for start in range(len(row) - limit):
+        block = row[start:start+limit+1]
+        if all(v is not None for v in block):  # pauza przerywa serię
+            model.add_bool_or(block)
+            model.add_bool_or(~v for v in block)
+
+
+def role_rules(model, data, roles):
+    """Reguły dotyczące gospodarza przy znanym układzie par i pauz."""
+    total = len(next(iter(roles.values())))
+
+    def home(team, t):
+        role = roles[team][t-1]
+        return 0 if role is None else role
+
+    for pick in data.get("tv_picks", []) + data.get("new_tv_picks", []):
+        if pick.get("home") is not None:
+            model.add(home(pick["home"], pick["round"]) == 1)
+    for field in ("home_required", "home_forbidden"):
+        for rule in data.get(field, []):
+            for t in rule["rounds"]:
+                model.add(home(rule["team"], t) == int(field == "home_required"))
+    for field in ("security_pairs", "security_groups"):
+        for rule in data.get(field, []):
+            for t in range(1, total+1):
+                model.add(sum(home(a, t) for a in rule["teams"]) <= rule.get("max_home", 1))
+
+
 def orient_plan(data, plan, until):
     """Ustal gospodarzy dla znanych terminów. Jedna zmienna na parę."""
     model = cp.CpModel()
@@ -1099,29 +1185,9 @@ def orient_plan(data, plan, until):
             # Przeniesiona para kosztuje jeden niezależnie od gospodarza.
             moved += 1
 
-    limit = data.get("max_streak", 3)
     for row in roles.values():
-        for start in range(len(row) - limit):
-            block = row[start:start+limit+1]
-            if all(v is not None for v in block):  # pauza przerywa serię
-                model.add_bool_or(block)
-                model.add_bool_or(~v for v in block)
-
-    def home(team, t):
-        role = roles[team][t-1]
-        return 0 if role is None else role
-
-    for pick in data.get("tv_picks", []) + data.get("new_tv_picks", []):
-        if pick.get("home") is not None:
-            model.add(home(pick["home"], pick["round"]) == 1)
-    for field in ("home_required", "home_forbidden"):
-        for rule in data.get(field, []):
-            for t in rule["rounds"]:
-                model.add(home(rule["team"], t) == int(field == "home_required"))
-    for field in ("security_pairs", "security_groups"):
-        for rule in data.get(field, []):
-            for t in range(1, n + n % 2):
-                model.add(sum(home(a, t) for a in rule["teams"]) <= rule.get("max_home", 1))
+        limit_runs(model, row, data.get("max_streak", 3))
+    role_rules(model, data, roles)
 
     model.minimize(sum(flips))
     probe = engine(min(0.06, until - monotonic()))
@@ -1561,6 +1627,10 @@ def solve(data, seconds=None, on_result=None):
             if quality.bounded_start(until, short_budget=remaining < 7):
                 quality.improve(end)
                 return result
+            if len(data.get("tv_picks", [])) >= 3*n and end - monotonic() > 1.6:
+                if quality.open_start(monotonic()+min(1.25, 0.255*(end-monotonic()))):
+                    quality.improve(end)
+                    return result
             # Gdy limity przerw zawodzą, sprawdź jeszcze koło z dowolną
             # permutacją kolejek. Zostaw czas na pełny model i dowód konfliktu.
             if n >= 16 and end - monotonic() > 0.8:

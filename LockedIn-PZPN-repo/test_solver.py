@@ -228,6 +228,29 @@ class SolverTests(unittest.TestCase):
                     self.assertLessEqual(bound, validate(data, witness)["breaks"])
                     self.assertEqual(bound % 2, 0)
 
+    def test_open_start_preserves_candidate_when_roles_time_out(self):
+        from unittest.mock import patch
+
+        data = case(legs=2, scored=["K3"], tv_picks=[tv("spring", 10, "A", "B", "B")])
+        answers = []
+        quality = Quality(Season(data), answers.append)
+        quality.prepare()
+        with patch.object(quality, "reorient", return_value=None) as retry:
+            self.assertTrue(quality.open_start(monotonic()+2))
+            retry.assert_called_once()
+        self.assertEqual(len(answers), 1)
+        result = answers[0]
+        self.assertEqual(validate(data, result["matches"])["breaks"], result["penalties"]["breaks"])
+
+    def test_shuffled_k3_witness(self):
+        from stress import shuffled_instance, check_schedule
+
+        for n in (16, 20, 24):
+            for seed in (60004, 60009):
+                data, games = shuffled_instance("K3", seed, n)
+                self.assertEqual(data["legs"], 1 + seed % 2)
+                check_schedule(data, games)
+
     def test_bounded_start_allows_mandatory_breaks(self):
         # Cztery przerwy wymagane przez cztery grupy po dwa mecze w domu.
         data = case(teams=[str(i) for i in range(16)], scored=["K3"],

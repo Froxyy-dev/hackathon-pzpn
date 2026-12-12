@@ -138,3 +138,11 @@ Po ustaleniu dat wybieramy gospodarzy i walidujemy cały sezon. Wcześniejsza pr
 ## Limit pamięci wirtualnej
 
 Na Linuksie przy skończonych limitach przestrzeni adresowej i stosu sprawdzamy, czy stosy wszystkich planowanych pracowników zajęłyby co najmniej całą dozwoloną przestrzeń. W takiej sytuacji używamy jednego pracownika CP-SAT, żeby uniknąć tworzenia puli wątków. Program nie zmienia limitów systemowych.
+
+## K3 przy zbyt ciasnych limitach indywidualnych
+
+Gdy próby z limitami na klub nie dały terminarza, a liczba wpisów TV wynosi co najmniej trzy razy tyle co liczba drużyn, `Quality.open_start` minimalizuje łączną liczbę przerw bez dodatkowych limitów indywidualnych. Wszystkie twarde warunki pozostają w modelu. Próba wymaga ponad 1,6 s zapasu i dostaje do 25,5% pozostałego czasu, najwyżej 1,25 s. Na pierwszy model przypada 58% budżetu próby.
+
+Jeśli pozostaje ponad 0,15 s budżetu próby, `Quality.reorient` zachowuje daty i przeciwników. Dla każdej pary tworzy jedną zmienną logiczną. Zmienna wskazuje, czy pozostawić dotychczasowego gospodarza. Rola drugiego klubu jest przeciwna, a rewanż odwraca obie role. Ograniczenia stadionów, transmisji, bezpieczeństwa i długości serii pozostają aktywne. Ograniczenia zależne wyłącznie od dat są już spełnione.
+
+Dla dwóch kolejnych ról zmienna kosztu równa zero wymaga zmiany roli. Minimalizacja obciąża więc każdą parę identycznych ról. Przy rewanżach przerwa wewnątrz rundy ma wagę dwa, a przerwa na styku rund wagę jeden. Ostateczne porównanie obu terminarzy opiera się na przeliczeniu rzeczywistych przerw w `check.py`. Jeżeli próba wyboru gospodarzy nie zwróci planu, pozostaje pierwszy terminarz. Jeżeli nie udało się nawet przypisać dat, solver przechodzi do dalszego wyszukiwania. Niepowodzenie lokalnej próby nie rozstrzyga sprzeczności.

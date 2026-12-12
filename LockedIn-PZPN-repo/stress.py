@@ -144,6 +144,57 @@ def split_instance(kind, seed, size=None):
     return group_constraints(kind, seed, rng, teams, games)
 
 
+def shuffled_instance(kind, seed, size=None):
+    """Przetasuj wszystkie kolejki, a potem dobierz gospodarzy bez serii HHHH i AAAA."""
+    from ortools.sat.python import cp_model as cp
+
+    n = size or SIZES["K3"][-1]
+    if kind != "K3" or n not in SIZES["K3"]:
+        raise ValueError("Shuffled leagues require 16, 20 or 24 clubs in K3")
+    rng = random.Random(seed)
+    teams = [f"C{i}" for i in range(n)]
+    legs = 1 + seed % 2
+    order = list(range(1, n))
+    rng.shuffle(order)
+    games = circle(teams, 1)
+    # Osobny model generatora ustala wyłącznie role w znanych parach.
+    model = cp.CpModel()
+    roles = {a: [None] * (n-1) for a in teams}
+    decisions = []
+    for g in games:
+        g["round"] = t = order[g["round"]-1]
+        keep = model.new_bool_var("")
+        roles[g["home"]][t-1] = keep
+        roles[g["away"]][t-1] = ~keep
+        decisions.append(keep)
+    for row in roles.values():
+        if legs == 2:
+            row = row + [~v for v in row]
+        for t in range(len(row)-3):
+            model.add_bool_or(row[t:t+4])
+            model.add_bool_or(~v for v in row[t:t+4])
+    probe = cp.CpSolver()
+    probe.parameters.num_search_workers = 1
+    probe.parameters.max_time_in_seconds = 2
+    if probe.solve(model) not in (cp.OPTIMAL, cp.FEASIBLE):
+        raise ValueError(f"No valid orientation for seed {seed}, size {n}")
+    for g, keep in zip(games, decisions):
+        if not probe.value(keep):
+            g["home"], g["away"] = g["away"], g["home"]
+    rng.shuffle(teams)
+    count = round(len(games) * (48, 90, 135, 188, 234)[seed//2 % 5] / 276)
+    picks = []
+    for i, g in enumerate(rng.sample(games, count)):
+        pick = dict(id=f"v{i}", teams=[g["home"], g["away"]], round=g["round"])
+        if rng.random() < 0.25:
+            pick["home"] = g["home"]
+        picks.append(pick)
+    if legs == 2:
+        games += [dict(round=g["round"]+n-1, home=g["away"], away=g["home"]) for g in games]
+    data = dict(teams=teams, legs=legs, scored=[kind], tv_picks=picks)
+    return add_constraints(data, games, seed)
+
+
 def dense_instance(kind, seed, size=None, *, random_density=False):
     """Lock a large fraction of first-leg pairings, sometimes through the mirror."""
     if kind != "K3":
@@ -374,6 +425,7 @@ def main():
     parser.add_argument("--cycle-length", type=int, choices=range(3, 7))
     variants.add_argument("--odd-groups", action="store_true", help="K4 with two odd groups")
     variants.add_argument("--split", action="store_true", help="K3 with two equal groups")
+    variants.add_argument("--shuffled", action="store_true", help="K3 with all rounds permuted")
     variants.add_argument("--dense", action="store_true", help="K3 with 40–100%% of pairings fixed")
     variants.add_argument("--mixed", action="store_true", help="Add multiple interacting hard constraints")
     parser.add_argument("--size", type=int, choices=sorted(set().union(*SIZES.values())),
@@ -383,6 +435,8 @@ def main():
         parser.error("--cycle-length requires --repair-cycle")
     generate = mixed_instance if args.mixed else instance
     kinds = ["K23"] if args.repair_cycle or args.trades or args.repair_block else list(SIZES)
+    if args.shuffled:
+        generate, kinds = shuffled_instance, ["K3"]
     if args.dense:
         generate, kinds = dense_instance, ["K3"]
     if args.split:
@@ -436,7 +490,9 @@ def main():
                     row["block"] = args.repair_block
                 if args.trades:
                     row["trades"] = args.trades
-                if args.dense:
+                if args.shuffled:
+                    row["shuffled"] = True
+                if args.dense or args.shuffled:
                     row["fixed_pairs"] = len(data["tv_picks"])
                 if args.odd_groups:
                     row["odd_groups"] = True

@@ -250,3 +250,18 @@ python stress.py --repair-block 12 --size 25 --seconds 4 --seed 52000 --count 8 
 Wariant z nową strategią oddał 78 poprawnych terminarzy, v14 oddała 77 i jeden UNKNOWN (54002, 7 kolejek). Dla 77 wspólnych wyników pierwszy koszt spadł łącznie z 8742 do 5269, końcowy z 5933 do 5245. W pierwszej odpowiedzi 69 wygranych, 5 remisów i 3 porażki, w końcowej 60 wygranych, 14 remisów i 3 porażki. To celowo trudne testy syntetyczne. Poprawa jednej serii nie gwarantuje analogicznych oszczędności przy innych limitach.
 
 W lokalnym teście CLI z `prlimit --as=1073741824` odziedziczony stos 2048125952 B uniemożliwił utworzenie wątku. System odrzucił rezerwację stosu przez mmap. Po dodaniu kontroli limitów cztery procesy z tą samą konfiguracją zakończyły się kodem 0 i poprawnym terminarzem. Sprawdzono bloki 12, 19, 8 i 9 kolejek odpowiednio dla ziaren 48008, 53000, 53001 i 53002, ostatni z 16 klubami. Limit przestrzeni adresowej różni się od limitu pamięci kontenera.
+
+### K3, przetasowane kolejki i wybór gospodarzy
+
+Generator `--shuffled` przestawia wszystkie kolejki metody kołowej. Oddzielny model wybiera gospodarzy zgodnie z limitem serii i lustrem. Z takiego terminarza generator bierze transmisje, wymaganych gospodarzy, grupy bezpieczeństwa i ograniczenia dat. Walidator sprawdza poprawność terminarza wzorcowego przed rozpoczęciem pomiaru. Wzorzec potwierdza wykonalność, bez gwarancji optymalności.
+
+```bash
+python stress.py --shuffled --size 24 --seconds 6 --seed 60000 --count 20 --output out/shuffled-60000.jsonl
+python verify_roles.py
+```
+
+Skrypt `verify_roles.py` sprawdza sam wybór gospodarzy dla 240 syntetycznych lig czterech klubów. W każdej przegląda wszystkie 64 orientacje meczów przy ustalonych datach. Dla 159 przypadków model uzyskał minimum przerw, a dla pozostałych 81 nie istniała poprawna orientacja. Ten test obejmuje również rewanże i wymagania gospodarzy w drugiej rundzie.
+
+[Porównanie v15 z v16](../reports/k3-shuffled.csv) dotyczy 24 klubów. W próbie 6 s uwzględniono ziarna 60000–60019 z pominięciem końcówek 0 i 1, czyli przypadków z 48 transmisjami poniżej progu nowej metody. Obie wersje uruchomiono po razie na każdym wejściu, naprzemiennie zmieniając kolejność, na współdzielonym komputerze. Mierzono czas do pierwszego wywołania funkcji zapisującej rozwiązanie od startu `solve`. Suma przerw w pierwszych terminarzach spadła z 5104 do 3270, w końcowych z 3516 do 3212. Pierwsze wyniki poprawiły się 16 razy, końcowe 14 razy przy jednym remisie i jednej porażce (60015, 292 wobec 314). Mediana czasu do pierwszej odpowiedzi wzrosła z 2,24 do 2,51 s.
+
+Druga próba obejmuje sześć kolejnych porównań z limitem 20 s wraz ze startem programu. Użyto dwóch logicznych CPU na proces, limitu przestrzeni adresowej 1 GiB i stosu 8 MiB. Pierwszy zapis odczytywano co około 15 ms. W obu wersjach wszystkie procesy zakończyły się kodem 0 przed limitem. Suma przerw w pierwszych zaobserwowanych terminarzach spadła z 2082 do 1302, w końcowych z 1316 do 1258. Każdy z sześciu wyników końcowych był lepszy. W obu seriach pierwsze i ostatnie terminarze sprawdzono dwoma walidatorami. Czasy i jakość zależą od obciążenia maszyny.

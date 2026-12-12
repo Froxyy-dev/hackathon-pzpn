@@ -98,3 +98,13 @@ Szukamy $n/2$ kolejnych terminów jesieni, w których każdy klub może grać na
 Każdy zespół ma dokładnie $n/2$ możliwych rywali i tyle samo terminów w przedziale. Ponieważ nie wolno grać dwukrotnie z tym samym rywalem, wszystkie mecze między grupami muszą się odbyć w tym przedziale. Pozostałe kolejki służą spotkaniom wewnątrz grup. W kopii pełnego modelu ustalamy role w przedziale i wymagamy jednego spotkania dla każdej pary międzygrupowej. Poza przedziałem, z pominięciem jego granic, próbujemy uzyskać co najwyżej jedną przerwę na klub i łącznie co najwyżej $n-4$. W całej jesieni limit wynosi dwie przerwy na klub lub więcej, jeżeli wymuszają to ustalone role.
 
 To próba znalezienia dobrego pierwszego rozwiązania. Podział i limity są lokalne dla kopii modelu. Po niepowodzeniu lub przekroczeniu budżetu (22% czasu pozostałego na start, maksymalnie 0,45 s) solver przechodzi do standardowych prób.
+
+## Dolna granica liczby przeniesień w K23
+
+Jeśli nowe transmisje dotyczą od czterech do sześciu przyszłych kolejek, program może przed budową pełnego modelu rozwiązać mniejszy problem. Do zbioru kolejek należą stare i nowe daty przenoszonych par. Poza tym zbiorem terminy są na razie stałe. Model dostaje do 6% pozostałego czasu, maksymalnie 0,35 s, przy zapasie ponad dwóch sekund.
+
+Każda para w tym zbiorze musi dostać dokładnie jeden termin. W każdej kolejce klub ma jeden mecz albo pauzę. Pauzować może tylko klub, który miał już pauzę w rozpatrywanym zbiorze, a liczba pauz w każdej kolejce nieparzystej ligi wynosi jeden. Uwzględniamy stare i nowe transmisje, zakazy spotkań, odstępy oraz konieczne warunki wynikające z dostępności stadionów.
+
+Zmienna $y_{p,t}$ mówi, czy para $p$ spotka się w terminie $t$. Jeśli $t_p$ oznacza pierwotną datę, minimalizujemy sumę $1-y_{p,t_p}$ po parach. Każde przeniesienie kosztuje co najmniej jedną zmianę, niezależnie od gospodarza. Koszt z modelu terminów jest więc dolną granicą kosztu pełnej naprawy przy ustalonych datach poza zbiorem.
+
+Po dowodzie optymalności terminów procedura `orient_plan` wybiera gospodarzy. Jeśli zwalidowany plan osiąga tę samą granicę, publikujemy go i pomijamy powtórne szukanie w tym samym zbiorze. Nadal sprawdzamy zmiany w innych kolejkach. Gdy nie uzyskamy takiego planu, pozostaje standardowa ścieżka CP-SAT. Tylko pełny model może dowodzić braku naprawy w całym sezonie.

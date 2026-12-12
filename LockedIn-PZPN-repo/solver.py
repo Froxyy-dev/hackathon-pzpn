@@ -1111,6 +1111,77 @@ def orient_plan(data, plan, until):
                       penalties={"breaks": metrics["breaks"]}, conflict=[])
 
 
+def repair_dates(data, affected, until):
+    """Minimalizuj przeniesienia par w oknie naprawy, pomijając wybór gospodarzy."""
+    rounds = sorted(affected)
+    previous = {frozenset((g["home"], g["away"])): g["round"]
+                for g in data["previous_schedule"]}
+    forbidden, gaps = trade_limits(data, previous, rounds)
+    # Pary poza oknem zachowują daty. Konflikt dwóch takich terminów
+    # wyklucza tylko tę próbę naprawy.
+    for rule in data.get("separated_matches", []):
+        a, b = [previous[frozenset(pair)] for pair in rule["matches"]]
+        if a not in affected and b not in affected and abs(a-b) < rule["min_gap"]:
+            return None
+    if any(t not in affected and t in forbidden.get(pair, ()) for pair, t in previous.items()):
+        return None
+    model = cp.CpModel()
+    slots = {(team, t): [] for team in data["teams"] for t in rounds}
+    meetings, costs = {}, []
+    for g in data["previous_schedule"]:
+        a, b, old = g["home"], g["away"], g["round"]
+        if old not in affected:
+            continue
+        pair = frozenset((a, b))
+        row = meetings[pair] = {}
+        for t in rounds:
+            var = row[t] = model.new_bool_var("")
+            slots[a, t].append(var)
+            slots[b, t].append(var)
+            if t in forbidden.get(pair, ()):
+                model.add(var == 0)
+        model.add_exactly_one(row.values())
+        costs.append(~row[old])
+
+    # Pauzę w oknie może dostać jedynie zespół, który już w nim pauzował.
+    byes = {t: [] for t in rounds}
+    for team in data["teams"]:
+        needs_bye = len(slots[team, rounds[0]]) < len(rounds)
+        for t in rounds:
+            choices = slots[team, t]
+            if needs_bye and t not in forbidden.get(frozenset((team, None)), ()):
+                bye = model.new_bool_var("")
+                choices.append(bye)
+                byes[t].append(bye)
+            model.add_exactly_one(choices)
+    if len(data["teams"]) % 2:
+        for choices in byes.values():
+            model.add_exactly_one(choices)
+
+    for pick in data.get("tv_picks", []) + data.get("new_tv_picks", []):
+        pair = frozenset(pick["teams"])
+        if pair in meetings:
+            if pick["round"] not in affected:
+                return None
+            model.add(meetings[pair][pick["round"]] == 1)
+        elif previous[pair] != pick["round"]:
+            return None
+    for a, b, gap in gaps:
+        for t in rounds:
+            for u in rounds:
+                if abs(t-u) < gap:
+                    model.add_bool_or([~meetings[a][t], ~meetings[b][u]])
+    model.minimize(sum(costs))
+    probe = engine(until-monotonic())
+    probe.parameters.optimize_with_core = True
+    probe.parameters.cp_model_probing_level = 0
+    if probe.solve(model) != cp.OPTIMAL:
+        return None
+    plan = [(a, b, t) for (a, b), row in meetings.items() for t, var in row.items()
+            if probe.value(var)]
+    return int(probe.objective_value), plan
+
+
 def repair(data, end, publish):
     """K23. Zamroź historię i maksymalizuj liczbę zachowanych spotkań."""
     updated = dict(data, tv_picks=data.get("tv_picks", []) + data.get("new_tv_picks", []))
@@ -1123,12 +1194,24 @@ def repair(data, end, publish):
     affected = {pick["round"] for pick in picks}
     affected.update(game["round"] for game in data["previous_schedule"]
                     if frozenset((game["home"], game["away"])) in moved)
-    # Przed budową pełnego modelu spróbuj rozwiązać sam wybór gospodarzy.
+    # Przed budową pełnego modelu spróbuj osobno ustalić daty i gospodarzy.
     options = sorted({g["round"] for g in data["previous_schedule"]
                       if g["round"] > data["played_rounds"] and g["round"] not in affected})
     early = None
     remaining = end - monotonic()
-    if remaining > 1.4 and options:
+    exact_window = False
+    if remaining > 2 and 4 <= len(affected) <= 6 and min(affected) > data["played_rounds"]:
+        dates = repair_dates(data, affected, monotonic() + min(0.35, 0.06*remaining))
+        if dates:
+            lower, plan = dates
+            candidate = orient_plan(data, plan, monotonic() + 0.08)
+            # Jeżeli nie płacimy dodatkowo za zmianę gospodarzy, osiągnęliśmy
+            # dolną granicę dla tego okna. Inne terminy mogą dać tańszy plan.
+            if candidate and candidate[0] == lower:
+                early = candidate
+                exact_window = True
+                publish(early[1])
+    elif remaining > 1.4 and options:
         options, plans = repair_options(updated, affected, options,
                                         monotonic() + min(0.12, remaining * 0.05))
         until = monotonic() + min(0.16, remaining * 0.08)
@@ -1184,7 +1267,7 @@ def repair(data, end, publish):
 
     remaining = end - monotonic()
     if remaining > 1 and outside:
-        if best > 5 and monotonic() < end:
+        if not exact_window and best > 5 and monotonic() < end:
             # Gdy plan zawodzi, wróć do samych terminów TV. Po sukcesie
             # spróbuj innych par w tych samych kolejkach.
             local = model.clone()

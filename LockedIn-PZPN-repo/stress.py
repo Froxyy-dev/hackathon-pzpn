@@ -4,6 +4,7 @@ import json
 import random
 import statistics
 import time
+from itertools import combinations
 from pathlib import Path
 
 from check import validate
@@ -214,6 +215,67 @@ def group_constraints(kind, seed, rng, teams, games):
     return add_constraints(data, games, seed)
 
 
+def repair_trades(seed, size=25, count=2):
+    """Przenieś rozłączne cykle meczów pomiędzy parami przyszłych kolejek."""
+    if size not in SIZES["K23"] or count not in (2, 3):
+        raise ValueError("Expected 16 or 25 clubs and two or three trades")
+    data, _ = instance("K23", seed, size)
+    rng = random.Random(seed)
+    previous = data["previous_schedule"]
+    future = range(data["played_rounds"]+1, 1+max(g["round"] for g in previous))
+    candidates = []
+    for a, b in combinations(future, 2):
+        # Składowa sumy dwóch skojarzeń jest ścieżką lub cyklem.
+        # W lidze nieparzystej zamiana ścieżki przenosi również pauzy.
+        edges = [i for i, g in enumerate(previous) if g["round"] in (a, b)]
+        clubs = {i: {previous[i]["home"], previous[i]["away"]} for i in edges}
+        while edges:
+            component = [edges.pop()]
+            for i in component:
+                for j in edges.copy():
+                    if clubs[i] & clubs[j]:
+                        edges.remove(j)
+                        component.append(j)
+            if len(component) < 2*(size//2):
+                candidates.append((a, b, component))
+    rng.shuffle(candidates)
+
+    def choose(start, games, occupied, moved):
+        if len(moved) == count:
+            return games, moved
+        for index in range(start, len(candidates)):
+            a, b, component = candidates[index]
+            if occupied.intersection((a, b)):
+                continue
+            trial = games.copy()
+            for i in component:
+                trial[i] = dict(games[i], round=a+b-games[i]["round"])
+            try:
+                validate(dict(teams=data["teams"], allow_byes=True), trial)
+            except ValueError:
+                continue
+            result = choose(index+1, trial, occupied | {a, b}, moved + [rng.choice(component)])
+            if result:
+                return result
+        return None
+
+    result = choose(0, previous, set(), [])
+    if not result:
+        raise ValueError(f"No valid trades for {seed}, {size}, {count}")
+    games, moved = result
+    unchanged = [g for i, g in enumerate(games) if previous[i] == g]
+    data["tv_picks"] = [dict(id=f"old{i}", teams=[g["home"], g["away"]],
+                             round=g["round"], home=g["home"])
+                        for i, g in enumerate(rng.sample(unchanged, size))]
+    data["new_tv_picks"] = [dict(id=f"new{i}", teams=[games[j]["home"], games[j]["away"]],
+                                 round=games[j]["round"], home=games[j]["home"])
+                            for i, j in enumerate(moved)]
+    data["home_forbidden"] = [dict(id=f"closed{i}", team=g["away"], rounds=[g["round"]])
+                              for i, g in enumerate(rng.sample(unchanged, size))]
+    check_schedule(data, games)
+    return data, games
+
+
 def repair_cycle(seed, size=None, length=3):
     """Move broadcasts along a cycle of future rounds, preserving a verified witness."""
     data, _ = instance("K23", seed, size)
@@ -258,11 +320,14 @@ def measure(data, games):
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--first-only", action="store_true", help="Stop at the first feasible schedule")
     parser.add_argument("--count", type=int, default=3)
     parser.add_argument("--seed", type=int, default=42)
     parser.add_argument("--seconds", type=float, help="Override the default solver budget")
     parser.add_argument("--output", type=Path, required=True)
     variants = parser.add_mutually_exclusive_group()
+    variants.add_argument("--trades", type=int, choices=(2, 3),
+                          help="K23 with disjoint exchanges of subsets of two rounds")
     variants.add_argument("--repair-cycle", action="store_true", help="K23 with a cycle of future rounds")
     parser.add_argument("--cycle-length", type=int, choices=range(3, 7))
     variants.add_argument("--odd-groups", action="store_true", help="K4 with two odd groups")
@@ -275,7 +340,7 @@ def main():
     if args.cycle_length and not args.repair_cycle:
         parser.error("--cycle-length requires --repair-cycle")
     generate = mixed_instance if args.mixed else instance
-    kinds = ["K23"] if args.repair_cycle else list(SIZES)
+    kinds = ["K23"] if args.repair_cycle or args.trades else list(SIZES)
     if args.dense:
         generate, kinds = dense_instance, ["K3"]
     if args.split:
@@ -287,11 +352,16 @@ def main():
         if not kinds:
             parser.error("Unsupported size for this variant")
     args.output.parent.mkdir(exist_ok=True, parents=True)
+    class FirstPlan(Exception):
+        pass
+
     rows = []
     with args.output.open("x") as stream:
         for seed in range(args.seed, args.seed + args.count):
             for kind in kinds:
-                if args.repair_cycle:
+                if args.trades:
+                    data, witness = repair_trades(seed, args.size or 25, args.trades)
+                elif args.repair_cycle:
                     data, witness = repair_cycle(seed, args.size, args.cycle_length or 3)
                 else:
                     data, witness = generate(kind, seed, args.size)
@@ -301,8 +371,13 @@ def main():
                 def remember(answer):
                     if not first and answer["status"] == "FEASIBLE":
                         first.append((time.monotonic() - started, answer["matches"]))
+                        if args.first_only:
+                            raise FirstPlan(answer)
 
-                result = solve(data, budget, remember)
+                try:
+                    result = solve(data, budget, remember)
+                except FirstPlan as saved:
+                    result = saved.args[0]
                 elapsed = time.monotonic() - started
                 ok = result["status"] == "FEASIBLE"
                 row = dict(seed=seed, mixed=args.mixed, cycle=args.repair_cycle, split=args.split, kind=kind,
@@ -311,6 +386,10 @@ def main():
                            first_cost=measure(data, first[0][1]) if first else None,
                            cost=measure(data, result["matches"]) if ok else None,
                            witness=measure(data, witness))
+                if args.first_only:
+                    row["first_only"] = True
+                if args.trades:
+                    row["trades"] = args.trades
                 if args.dense:
                     row["fixed_pairs"] = len(data["tv_picks"])
                 if args.odd_groups:

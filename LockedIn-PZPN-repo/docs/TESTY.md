@@ -181,3 +181,19 @@ W dwóch dodatkowych przebiegach dla każdego z 72 wejść v7 wygenerowała iden
 Obie wersje znalazły 48/48 planów. W 24 ligach z rozpoznanym podziałem suma przerw spadła z 1116 do 1056, a średni czas z 0,211 do 0,058 s. W tej grupie 13 planów było lepszych i 11 identycznych pod względem kosztu. W grupie kontrolnej różnił się jeden wynik dla 24 klubów i ziarna 23011. W obu wersjach obowiązywała tam ta sama procedura z limitem czasu.
 
 `python verify_blocks.py` sprawdza 24 pary instancji, po osiem na każdy rozmiar. Dla każdej najpierw sprawdza poprawny plan z podziałem. Następnie zakazuje jednej parze międzygrupowej gry przez cały wykryty przedział. Wymaga odrzucenia modelu pomocniczego oraz poprawnego planu z pełnej procedury. Poprawny układ kontrolny po zamianie dwóch kolejek oraz wyniki solvera przechodzą przez oba walidatory.
+
+### K3 po wprowadzeniu podziału na grupy
+
+[Porównanie pełnych przebiegów v7 i v8](../reports/k3-dense-v8.csv) powtarza serię 96 lig z ziarnami 17008–17039 i budżetem 5 s. Obie wersje uzyskały 96/96. Suma przerw przy pierwszej publikacji spadła z 5974 do 5828, po pełnym przebiegu z 5570 do 5526. Końcowy koszt spadł w siedmiu ligach, wzrósł w jednej i pozostał bez zmian w 88.
+
+### K23 i mniejszy model terminów
+
+`python verify_dates.py` wylicza wszystkie 48 układów czterech przyszłych kolejek osobno dla pięciu i sześciu klubów. Dla każdego rozmiaru porównuje optymalny koszt przenoszenia par z pełnym przeglądem w 120 losowych wariantach. W 118 przypadkach istniał układ, w 122 żaden nie spełniał reguł sprawdzanych w tym teście. To kontrola modelu dat, bez ustalania gospodarzy.
+
+[60 porównań pierwszej naprawy](../reports/k23-early-dates.csv) obejmuje ziarna 26000–26009, rozmiary 16 i 25 i cykle długości 4, 5 i 6. Mediana czasu do pierwszego wyniku spadła z 0,202 s do 0,048 s. Suma kosztów zmalała z 1446 do 1429. W 16 przypadkach czas wzrósł. Przykład odtworzenia w v9 to `python stress.py --repair-cycle --cycle-length 6 --first-only --size 25 --seconds 6 --seed 26000 --count 10 --output out/first-25-6.jsonl`. W v8 można pominąć `--first-only` i odczytać pola first oraz first_cost.
+
+[48 napraw z częściowymi zamianami](../reports/k23-disjoint.csv) obejmuje ziarna 28000–28011, oba rozmiary i dwie lub trzy zamiany. Generator wymienia składową grafu złożonego z meczów dwóch kolejek, po czym wymusza transmisję jednego z przeniesionych spotkań. Wybrane pary kolejek są rozłączne. Pełny plan kontrolny przechodzi przez oba walidatory. Mediana pierwszej odpowiedzi spadła z 0,166 do 0,034 s. Suma kosztów spadła z 781 do 780. Przykład to `python stress.py --trades 3 --first-only --size 25 --seconds 6 --seed 28000 --count 12 --output out/trades-25-3.jsonl`.
+
+[Pełne sześć sekund w 36 ligach po 25 klubów](../reports/k23-full-v9.csv) obejmuje ziarna 24000–24011 i długości cykli 4–6. Obie wersje uzyskały komplet poprawnych wyników. Suma kosztów pierwszych planów spadła z 909 do 898, końcowych z 848 do 845. Dwa końcowe plany były tańsze, pozostałe miały taki sam koszt. Mediana pierwszego zapisu w pamięci spadła z 0,338 do 0,235 s. Dla samych sześciu kolejek wzrosła z 0,427 do 0,607 s. Próba ustalenia optymalnych dat może zużyć czas bez uzyskania pełnej naprawy.
+
+W pomiarach cykli porównywano też wersję sprzed dodatkowej kontroli sprzeczności pomiędzy zamrożonymi parami. Generator cykli zachowuje poprawność tych par. Po dodaniu kontroli powtórzono wszystkie 60 kosztów pierwszych planów z serii 26000–26009. W osobnej próbie `python verify_interrupt.py --seed 29100 --count 3` zachowano 15/15 poprawnych plików, z czego 14 po wymuszonym zatrzymaniu procesu.

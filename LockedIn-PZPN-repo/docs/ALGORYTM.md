@@ -243,6 +243,32 @@ Jeżeli ograniczenia skupiają kompletny podgraf w odpowiedniej liczbie kolejek,
 
 Najpierw sprawdzamy ustalony wzór gospodarzy i jego pełne odwrócenie. Potem przy stałych terminach CP-SAT może dobrać role, używając jednej zmiennej logicznej na parę. Każdy kandydat przechodzi pełną walidację. W K3 zachowujemy pierwszy poprawny wynik przed dalszą minimalizacją przerw. W K4 wystarcza poprawny plan. Porażka konstrukcji uruchamia pozostałe metody.
 
+## Porządek faz K3 przy próbie minimum
+
+[Model pierwszego planu](../solver/k3.py#L107) może szukać terminarza z najwyżej jedną przerwą jesienią na klub. Rozpatrujemy tu wyłącznie wariant, w którym liczba klubów jest podzielna przez cztery. Łączymy kolejki w bloki po dwie, pozostawiając jedną kolejkę na początku albo na końcu. Wewnątrz bloku każdy klub gra naprzemiennie. Na każdej granicy bloków dokładnie dwa kluby mają przerwę.
+
+**Faza** to rola w kolejce nieparzystej i odwrócona rola w parzystej. Przerwa zmienia fazę. W każdej kolejce grają ze sobą kluby o przeciwnych fazach.
+
+**Ranga** klubu oznacza liczbę kolejek jesieni, w których jego faza różni się od fazy w środkowej kolejce. W przykładzie dla ośmiu klubów i pojedynczej kolejki na końcu mamy cztery bloki. Środkowa kolejka 4 należy do drugiego bloku.
+
+| Fazy w kolejkach 1–7 | Ranga | Kolejki o fazie innej niż w kolejce 4 |
+|---|---:|---|
+| 00 00 00 0 | 0 | brak |
+| 00 00 00 1 | 1 | 7 |
+| 11 00 00 0 | 2 | 1 i 2 |
+| 00 00 11 1 | 3 | 5, 6 i 7 |
+
+Pozostałe cztery kluby mają odwrócone fazy. W szczególności klub rangi 1 w tabeli musi spotkać klub rangi 0 w kolejce 7. Poniżej wyprowadzamy regułę, która daje tę informację również dla większych lig.
+
+### Dlaczego większa ranga wyznacza termin meczu
+
+1. Dzielimy kluby według fazy w środkowej kolejce na dwie grupy po $m=n/2$ klubów. Na każdej granicy jeden klub każdej grupy zmienia fazę. Wynika to z bilansu gospodarzy i z tego, że idąc od środka, żaden klub nie może zmienić fazy drugi raz. W każdej grupie zostaje jeden klub bez zmiany.
+2. Jeśli $n=4q$, po jednej stronie środkowego bloku są pełne bloki dające rangi $2,4,\ldots,2q-2$. Po drugiej stronie pojedyncza kolejka daje z pełnymi blokami rangi $1,3,\ldots,2q-1$. Po dodaniu zera każda grupa ma dokładnie po jednym klubie każdej rangi od 0 do $m-1$.
+3. Dwa kluby z tej samej grupy mogą się spotkać tylko wtedy, gdy dokładnie jeden zmienił fazę względem środka. W grupie jest $m(m-1)/2$ spotkań. To dokładnie suma rang jej klubów. Wszystkie wystąpienia zmienionej fazy muszą więc przypadać na spotkania wewnątrz grupy. W meczu między grupami oba kluby zachowują fazę ze środka.
+4. W każdej grupie klub o randze $m-1$ rozgrywa wszystkie swoje mecze wewnętrzne ze zmienioną fazą. Jego rywale zachowują wtedy fazę ze środka. Po usunięciu tego klubu pozostałym nadal trzeba przypisać wszystkie wystąpienia zmienionej fazy. Powtarzając argument, otrzymujemy regułę dla każdej pary. Zmienioną fazę ma klub o wyższej randze.
+
+[constrain_phase_order](../solver/k3.py#L307) wprowadza dla każdej pary jeden bit porównujący rangi. Jeśli mecz odbywa się w danej kolejce i klub ma zmienioną fazę, bit musi wskazać ten klub. Przy remisie kierunek jest dowolny, bo równe rangi należą do różnych grup. Gdy próba minimum się nie uda, solver usuwa te warunki razem z kopią modelu. Nie wykorzystuje ich do zgłoszenia sprzeczności całego zadania.
+
 ## Naprzemienne role w parach kolejek K3
 
 Dla konstrukcji dwugrupowej w lidze parzystej do 24 klubów `paired_roles` rozpatruje kolejki (1, 2), (3, 4) i tak dalej. Ostatnia zostaje pojedyncza. W każdej parze kolejek wymagamy, by każdy klub raz był gospodarzem. Suma dwóch skojarzeń pełnych to rozłączne cykle parzyste. Każdy cykl ma dwa naprzemienne kolorowania, a po wyborze jednego z nich znamy gospodarzy w obu kolejkach.

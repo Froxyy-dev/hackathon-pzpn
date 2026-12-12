@@ -1,6 +1,6 @@
 # Pierwszy terminarz i poprawki w v44
 
-Porównaliśmy v43 z nową kolejnością decyzji w [K3Quality.bounded_start](../solver/k3.py#L214). Pełny opis zachowania znajdziesz w [przewodniku po solverze](../solver/README.md). [Wyniki poszczególnych prób](k3-first-order.csv) obejmują także pogorszenia.
+Porównaliśmy v43 z nową kolejnością decyzji w [K3Quality.bounded_start](../solver/k3.py#L216). Pełny opis zachowania znajdziesz w [przewodniku po solverze](../solver/README.md). [Wyniki poszczególnych prób](k3-first-order.csv) obejmują także pogorszenia.
 
 | Pomiar | Ligi | Przerwy v43 | Przerwy v44 | Lepiej / remis / gorzej w v44 |
 |---|---:|---:|---:|---:|

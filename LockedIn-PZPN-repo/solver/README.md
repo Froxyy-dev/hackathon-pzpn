@@ -59,7 +59,7 @@ Niepowodzenie pojedynczej konstrukcji pozwala wypróbować kolejną. Status `INF
 [Profil wykonania v59](../reports/timing-v59.csv) rozdziela czas do pierwszego poprawnego zapisu i całkowity czas pracy. Ich różnica obejmuje dalsze szukanie oraz obsługę wyniku. Kolumna `validate_ms` podaje medianę z 25 niezależnych kontroli końcowego planu w milisekundach.
 
 1. [prepare](quality.py#L42) dodaje do modelu zmienne opisujące przerwy i kary.
-2. W K3 metody [paired_start](k3.py#L107) i [bounded_start](k3.py#L214) szukają pierwszego terminarza na kopiach modelu. [Przykład dla sześciu klubów](../reports/k3-v49.md) pokazuje, kiedy można na tym skończyć.
+2. W K3 metody [paired_start](k3.py#L107) i [bounded_start](k3.py#L216) szukają pierwszego terminarza na kopiach modelu. [Przykład dla sześciu klubów](../reports/k3-v49.md) pokazuje, kiedy można na tym skończyć.
 3. [consider](quality.py#L30) sprawdza każdą propozycję i zapamiętuje najlepszą. Tę samą funkcję wywołujemy przy pierwszym wyniku i przy poprawkach.
 4. [improve](quality.py#L195) próbuje obniżyć koszt, jeśli jest jeszcze czas i istnieje szansa na poprawę. Naprawą rozpoczętego sezonu K23 zajmuje się osobno [repairs.py](repairs.py).
 
@@ -73,7 +73,9 @@ Czas do pierwszego zapisu obejmuje pracę solvera do wywołania funkcji odbieraj
 
 ## Dwa przykłady decyzji solvera
 
-**K3. Co jeśli klub musi grać dwa razy z rzędu u siebie?** W [bounded_start](k3.py#L214) każda flaga przerwy oznacza dwie kolejne takie same role. Dla pary meczów domowych flaga musi wynosić 1. Gdy układ ról wymusza co najmniej dwie przerwy w którymś klubie i transmisje ustalają mniej niż połowę par, przed pierwszym zapisem możemy poprosić CP-SAT, aby dla kolejnych flag próbował najpierw 0. Solver może się cofnąć i wybrać 1. Po przekroczeniu czasu próby kolejne podejście używa domyślnej kolejności. W krótkim trybie od razu używamy domyślnej kolejności.
+[Przykład dla ośmiu klubów](../docs/ALGORYTM.md#porządek-faz-k3-przy-próbie-minimum) pokazuje, jak w próbie minimum K3 kolejność zmian fazy ogranicza terminy meczów. [Porównanie 88 lig](../reports/k3-v61.md) mierzy pierwszy wynik przed poprawkami.
+
+**K3. Co jeśli klub musi grać dwa razy z rzędu u siebie?** W [bounded_start](k3.py#L216) każda flaga przerwy oznacza dwie kolejne takie same role. Dla pary meczów domowych flaga musi wynosić 1. Gdy układ ról wymusza co najmniej dwie przerwy w którymś klubie i transmisje ustalają mniej niż połowę par, przed pierwszym zapisem możemy poprosić CP-SAT, aby dla kolejnych flag próbował najpierw 0. Solver może się cofnąć i wybrać 1. Po przekroczeniu czasu próby kolejne podejście używa domyślnej kolejności. W krótkim trybie od razu używamy domyślnej kolejności.
 
 **K4. Co ogranicza pauzy?** [Algorytm wyboru pauz](bye_dates.py) szacuje, w których terminach klubowi zostaje wolne miejsce po uwzględnieniu dostępnych rywali. [Przykład](../docs/ALGORYTM.md#jak-znaleźć-prawdopodobne-terminy-pauz) pokazuje, jak otrzymujemy propozycje pauz i kiedy wracamy do pełnego wyboru.
 

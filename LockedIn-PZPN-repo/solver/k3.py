@@ -144,6 +144,8 @@ class K3Quality(Quality):
                 # Przy jednej przerwie na klub lustro kosztuje 3(n-2).
                 for column in zip(*(row[1-offset::2] for row in self.first)):
                     model.add(sum(column) == 2)
+                if x.n % 4 == 0:
+                    constrain_phase_order(model, x, self.first, offset)
             probe = engine(until-monotonic())
             probe.parameters.cp_model_probing_level = 0
             probe.parameters.max_presolve_iterations = 1
@@ -300,3 +302,54 @@ class K3Quality(Quality):
                 games = other
         self.consider(games)
         return True
+
+
+def constrain_phase_order(model, season, breaks, offset):
+    """Wzmocnij próbę minimum, gdy każdy klub ma najwyżej jedną przerwę.
+
+    Blok to para kolejek lub pojedyncza kolejka na końcu albo początku.
+    Porównujemy fazę każdego klubu z jego fazą w środku pierwszej rundy.
+    Wyprowadzenie znajduje się w docs/ALGORYTM.md w sekcji o fazach K3.
+    """
+    blocks = season.n // 2
+    center = (season.r // 2 + offset) // 2
+    changed = []
+    for row in breaks:
+        # Przerwa na granicy bloków zmienia fazę. Między danym blokiem
+        # a środkiem może wystąpić najwyżej jedna taka zmiana.
+        boundaries = row[1-offset::2]
+        flags = []
+        for block in range(blocks):
+            flag = model.new_bool_var("")
+            flags.append(flag)
+            left, right = sorted((block, center))
+            model.add(sum(boundaries[left:right]) == flag)
+        changed.append(flags)
+
+    # Liczymy kolejki, a nie bloki. Pojedyncza kolejka ma wagę jeden.
+    ranks = []
+    for flags in changed:
+        rank = model.new_int_var(0, blocks-1, "")
+        model.add(rank == sum(flags[(t+offset)//2] for t in range(season.r)))
+        ranks.append(rank)
+
+    # Przy remisie kierunek jest dowolny. Zespoły z tej samej grupy
+    # w środku rundy mają różne rangi od 0 do n/2 - 1.
+    higher = {}
+    for i, j in season.pairs:
+        first = model.new_bool_var("")
+        higher[i, j] = first
+        model.add(ranks[i] >= ranks[j]).only_enforce_if(first)
+        model.add(ranks[i] <= ranks[j]).only_enforce_if(~first)
+
+    for t in range(season.r):
+        block = (t+offset)//2
+        if block == center:
+            continue
+        model.add(sum(row[block] for row in changed) == 2*abs(block-center))
+        # Jeżeli w terminie meczu faza jednego klubu różni się od jego
+        # środkowej fazy, drugi zachowuje swoją i ma mniejszą rangę.
+        for i, j in season.pairs:
+            game = season.meet[i, j][t]
+            model.add_bool_or([~game, ~changed[i][block], higher[i, j]])
+            model.add_bool_or([~game, ~changed[j][block], ~higher[i, j]])

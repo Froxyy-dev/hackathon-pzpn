@@ -715,6 +715,33 @@ class SolverTests(unittest.TestCase):
                     self.assertEqual(measure(data, answers[0]["matches"]),
                                      measure(data, witness))
 
+    def test_phase_order_preserves_fixed_optimal_schedules(self):
+        from verify_optimal_roles import optimal
+
+        # Nie zostawiamy możliwości wybrania innego dobrego rozwiązania.
+        # Każda para, jej termin i gospodarz pochodzą z planu generatora.
+        for n in (16, 20, 24):
+            for reverse in (False, True):
+                with self.subTest(n=n, reverse=reverse):
+                    data, witness = optimal(n, 200+n, 2, n, reverse=reverse)
+                    data["tv_picks"] = [
+                        tv(str(i), g["round"], g["home"], g["away"], g["home"])
+                        for i, g in enumerate(witness) if g["round"] < n
+                    ]
+                    quality = K3Quality(Season(data), lambda answer: None)
+                    self.assertTrue(quality.paired_start(monotonic()+3, flexible_clubs=0))
+                    self.assertCountEqual(quality.matches, witness)
+
+    def test_phase_order_only_applies_to_the_minimum_attempt(self):
+        from unittest.mock import patch
+        from solver.k3 import constrain_phase_order
+
+        with patch("solver.k3.constrain_phase_order", wraps=constrain_phase_order) as order:
+            for flexible in (2, 0):
+                quality = K3Quality(Season(case(scored=["K3"])), lambda answer: None)
+                self.assertTrue(quality.paired_start(monotonic()+2, flexible_clubs=flexible))
+                self.assertEqual(order.called, flexible == 0)
+
     def test_exact_start_budget_counts_distinct_opponents(self):
         from verify_fresh import circle
         from unittest.mock import patch

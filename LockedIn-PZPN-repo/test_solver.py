@@ -139,6 +139,21 @@ class SolverTests(unittest.TestCase):
             expected[t] /= total
         np.testing.assert_allclose(q, expected, atol=1e-12)
 
+    def test_matching_restart_breaks_symmetry(self):
+        from itertools import combinations
+        from solver.matchings import likely_dates, matching_layers
+
+        # Trzy kluby i pauza. Przy równych wagach każda para ma udział
+        # 1/3 w każdej kolejce, więc sam pierwszy przebieg nie wybierze dat.
+        pairs = list(combinations(range(4), 2))
+        layers = matching_layers(3, pairs, [()] * len(pairs), monotonic()+2)
+        dates = likely_dates(3, pairs, layers, monotonic()+3)
+        self.assertIsNotNone(dates)
+        self.assertEqual({(i, t) for pair, t in zip(pairs, dates) for i in pair},
+                         {(i, t) for i in range(4) for t in range(3)})
+        self.assertEqual(dates, likely_dates(3, pairs, layers, monotonic()+3))
+        self.assertIsNone(likely_dates(3, pairs, layers, monotonic()-1))
+
     def test_restricted_dates_respect_mirror_and_tv(self):
         from solver import restricted_schedule
         from verify_restricted_dates import restricted_dates, measure
@@ -645,6 +660,57 @@ class SolverTests(unittest.TestCase):
                 data, games = shuffled_instance("K3", seed, n)
                 self.assertEqual(data["legs"], 1 + seed % 2)
                 check_schedule(data, games)
+
+    def test_alternation_is_only_a_preference_for_the_first_plan(self):
+        from unittest.mock import patch
+        from solver.quality import cp
+
+        # Dwa odcinki z wymuszonymi przerwami. CP-SAT musi móc wybrać
+        # przerwę nawet wtedy, gdy strategia próbuje najpierw wartości 0.
+        data = case(scored=["K3"], home_required=[
+            dict(id="h", team="A", rounds=[1, 2, 4, 5])])
+        answers = []
+        quality = Quality(Season(data), answers.append)
+        quality.prepare()
+        self.assertEqual(quality.forced_breaks()[0], 2)
+        probe = cp.CpSolver()
+        probe.parameters.num_search_workers = 1
+        with patch("solver.quality.engine", return_value=probe):
+            self.assertTrue(quality.bounded_start(monotonic()+2))
+        self.assertEqual(probe.parameters.search_branching, cp.FIXED_SEARCH)
+        self.assertTrue(probe.parameters.stop_after_first_solution)
+        validate(data, answers[0]["matches"])
+        self.assertEqual(len(quality.x.model.proto.search_strategy), 0)
+
+        retry = cp.CpSolver()
+        with patch("solver.quality.engine", return_value=retry), patch.object(
+                retry, "solve", return_value=cp.UNKNOWN):
+            self.assertFalse(quality.bounded_start(monotonic()+2))
+        self.assertNotEqual(retry.parameters.search_branching, cp.FIXED_SEARCH)
+        self.assertEqual(quality.matches, answers[0]["matches"])
+
+    def test_alternation_falls_back_to_automatic_search(self):
+        from unittest.mock import patch
+        from solver.quality import cp
+
+        data = case(scored=["K3"], home_required=[
+            dict(id="h", team="A", rounds=[1, 2, 4, 5])])
+        quality = Quality(Season(data), self.fail)
+        strategies = []
+
+        def timeout(probe, model):
+            strategies.append(probe.parameters.search_branching)
+            return cp.UNKNOWN
+
+        with patch.object(cp.CpSolver, "solve", timeout):
+            self.assertFalse(quality.bounded_start(monotonic()+3))
+            self.assertGreater(len(strategies), 1)
+            self.assertEqual(strategies[0], cp.FIXED_SEARCH)
+            self.assertNotIn(cp.FIXED_SEARCH, strategies[1:])
+            strategies.clear()
+            self.assertFalse(quality.bounded_start(monotonic()+3, short_budget=True))
+            self.assertTrue(strategies)
+            self.assertNotIn(cp.FIXED_SEARCH, strategies)
 
     def test_bounded_start_allows_mandatory_breaks(self):
         # Cztery przerwy wymagane przez cztery grupy po dwa mecze w domu.

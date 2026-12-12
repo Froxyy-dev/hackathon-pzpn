@@ -168,8 +168,6 @@ def supported_dates(n, pairs, layers, until):
 
 def restricted_schedule(data, until):
     """K4. Uzgodnij skojarzenia kolejek, gdy pary mają mało dostępnych dat."""
-    import numpy as np
-
     teams = data["teams"]
     n = len(teams)
     if n % 2 == 0 or n > 25:
@@ -208,24 +206,45 @@ def restricted_schedule(data, until):
                 return None
         return result
 
-    weights = np.ones(n*len(pairs))
-    for _ in range(60):
-        if monotonic() >= until:
-            break
+    dates = likely_dates(n, pairs, layers, until)
+    if dates:
+        result = finish(dates)
+        if result:
+            return result
+    if until - monotonic() > 0.1:
+        dates = supported_dates(n, pairs, layers, until)
+        if dates:
+            return finish(dates)
+    return None
+
+
+def likely_dates(n, pairs, layers, until):
+    """Szukaj zgodnych dat przez ważenie skojarzeń, zostawiając czas CP-SAT."""
+    import numpy as np
+
+    size = n * len(pairs)
+    weights = np.ones(size)
+    rng = np.random.default_rng(42)
+    start = monotonic()
+    restart_until = start + min(0.9, 0.12 * (until-start))
+    for step in range(600):
+        now = monotonic()
+        if now >= until or (step >= 60 and now >= restart_until):
+            return None
+        # Jednolite wagi czasem prowadzą do rozkładu bez wyraźnego
+        # wyboru daty. Zacznij od innych wag, zawsze w tej samej kolejności.
+        if step and step % 100 == 0:
+            weights = np.exp(rng.normal(size=size))
         q = matching_marginals(n, layers, weights).reshape(n, -1)
         if q.max(axis=0).min() > 0.5:
             # Dwie pary z tym samym klubem w tej samej kolejce nie mogą
             # mieć jednocześnie udziału ponad połowę. Sprawdź też pokrycie
             # jawnie przed przekazaniem dat do modelu ustalającego role.
-            return finish(q.argmax(axis=0).tolist())
+            return q.argmax(axis=0).tolist()
         # Propagacja przekonań. Każda para wybiera dokładnie jedną datę.
         # Usuń wpływ starej wagi i zsumuj szanse w pozostałych kolejkach.
         odds = q / np.maximum(1e-10, 1-q) / weights.reshape(n, -1)
         others = (odds.sum(axis=0)-odds).ravel()
         weights = np.sqrt(weights / np.maximum(1e-10, others))
         np.clip(weights, 1e-10, 1e10, out=weights)
-    if until - monotonic() > 0.1:
-        dates = supported_dates(n, pairs, layers, until)
-        if dates:
-            return finish(dates)
     return None

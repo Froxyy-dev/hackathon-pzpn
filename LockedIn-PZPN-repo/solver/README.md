@@ -42,3 +42,9 @@ W JSON kolejki są numerowane od 1. Zmienne modelu mają indeksy od 0. W tabeli 
 | `gates[id]` | Obowiązują wszystkie ograniczenia powiązane z tym identyfikatorem. |
 
 Niepowodzenie pojedynczej konstrukcji pozwala wypróbować kolejną. Status `INFEASIBLE_PROVEN` wymaga pełnego dowodu z modelu albo naruszenia warunku koniecznego. [Opis algorytmu](../docs/ALGORYTM.md) pokazuje przykład kodowania transmisji TV i wyjaśnia działanie przełączników.
+
+## Dwa przykłady decyzji solvera
+
+**K3. Co jeśli klub musi grać dwa razy z rzędu u siebie?** W [bounded_start](quality.py#L403) każda flaga przerwy oznacza dwie kolejne takie same role. Dla pary meczów domowych flaga musi wynosić 1. Gdy układ ról wymusza co najmniej dwie przerwy w którymś klubie i transmisje ustalają mniej niż połowę par, przed pierwszym zapisem możemy poprosić CP-SAT, aby dla kolejnych flag próbował najpierw 0. Solver może się cofnąć i wybrać 1. Po przekroczeniu czasu próby kolejne podejście używa domyślnej kolejności. W krótkim trybie od razu używamy domyślnej kolejności.
+
+**K4. Co jeśli każda para ma kilka równie dobrych terminów?** W [likely_dates](matchings.py#L221) liczymy udział pary w ważonych skojarzeniach danej kolejki. Przy trzech klubach i pauzie, bez zakazów i z równymi wagami, każda para ma w każdej kolejce udział 1/3. Żadna data nie przekracza progu 1/2. Zmieniamy wtedy początkowe wagi w powtarzalnej kolejności. Każdy uzyskany układ dat przechodzi kontrolę pokrycia, przydział gospodarzy i walidację pełnego planu. Jeśli ta droga zawiedzie i pozostał czas, [restricted_schedule](matchings.py#L169) uruchamia model CP-SAT.

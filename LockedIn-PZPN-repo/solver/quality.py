@@ -415,6 +415,10 @@ class Quality:
                 return True
         attempts = self.start_limits(bounds, until, short_budget, fixed_pairs)
         dense = 2 * len(fixed_pairs) >= len(self.x.pairs)
+        # W krótkim trybie pomijamy pierwszy, najciaśniejszy limit.
+        # Przy luźniejszych limitach stała kolejność może zużyć cały czas.
+        prefer_alternation = (not short_budget and not dense
+                              and self.matches is None and max(bounds) > 1)
         phases = self.fixed_phases()
         for limits, fraction, fast_presolve in attempts:
             if monotonic() >= until:
@@ -429,14 +433,24 @@ class Quality:
             # presolve zabierają sporą część czasu na pierwszy terminarz.
             if self.x.n >= 16 and fast_presolve:
                 solver.parameters.max_presolve_iterations = 1
-            # Przy ustalonej co najmniej połowie par cel kieruje wyborem ról
-            # już w pierwszym wyszukiwaniu. Publikujemy od razu po trafieniu.
-            if dense:
+            # Przy wielu wymuszonych rolach próbuj najpierw zachować
+            # naprzemienność każdego klubu. CP-SAT może cofnąć każdą
+            # decyzję, gdy uniemożliwia ona przypisanie terminów parom.
+            if dense or prefer_alternation:
                 model.minimize(sum(self.counts))
                 solver.parameters.stop_after_first_solution = True
-            if solver.solve(model) in SUCCESS:
+            if prefer_alternation:
+                breaks = [flag for row in self.first for flag in row]
+                model.add_decision_strategy(breaks, cp.CHOOSE_FIRST, cp.SELECT_MIN_VALUE)
+                solver.parameters.search_branching = cp.FIXED_SEARCH
+            status = solver.solve(model)
+            if status in SUCCESS:
                 self.consider(self.x.extract(solver.value))
                 return True
+            # Po dowodzie sprzeczności rozluźnij limit. Po wyczerpaniu
+            # czasu zmień też kolejność decyzji na domyślną.
+            if status == cp.UNKNOWN:
+                prefer_alternation = False
         return False
 
     def forced_start(self, until):

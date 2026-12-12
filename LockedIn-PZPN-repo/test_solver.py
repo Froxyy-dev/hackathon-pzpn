@@ -829,6 +829,38 @@ class SolverTests(unittest.TestCase):
             self.feasible(data, seconds=5)
             self.assertTrue(rotation.called)
 
+    def test_odd_positions_preserve_every_valid_rotation(self):
+        from itertools import permutations
+        from solver.circle import odd_positions
+
+        names = list("ABCDE")
+        # W kole pięcioklubowym w kolejce t gospodarzami są t-1 i t+2.
+        homes = [[int((p-t) % 5 in (4, 2)) for p in range(5)] for t in range(5)]
+        for reverse in (False, True):
+            for order in permutations(names):
+                first, second = order[4], order[1]
+                host = second if reverse else first
+                data = case(teams=names, legs=2, allow_byes=True,
+                            tv_picks=[tv("p", 1, first, second, host),
+                                      tv("q", 8, second, order[3])],
+                            home_forbidden=[dict(team=order[0], rounds=[1, 6])],
+                            home_required=[dict(team=second if not reverse else first, rounds=[6])])
+                domains = odd_positions(data, homes)
+                self.assertIsNotNone(domains)
+                for pos, club in enumerate(order):
+                    self.assertIn(pos, domains[club])
+
+    def test_odd_positions_reject_only_inconsistent_circle(self):
+        from solver.circle import odd_positions
+
+        homes = [[int((p-t) % 5 in (4, 2)) for p in range(5)] for t in range(5)]
+        data = case(teams=list("ABCDE"), allow_byes=True,
+                    tv_picks=[tv("p", 1, "A", "B"), tv("q", 2, "B", "C"),
+                              tv("r", 3, "C", "D"), tv("s", 4, "D", "A")])
+        # Każde dwa kolejne mecze przesuwają pozycję o dwa modulo pięć.
+        # Cykl czterech spotkań wymagałby p(A) = p(A) + 4 modulo pięć.
+        self.assertIsNone(odd_positions(data, homes))
+
     def test_odd_rotation_preserves_byes_under_mirroring(self):
         from stress import mixed_instance
 

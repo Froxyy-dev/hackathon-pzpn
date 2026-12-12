@@ -16,20 +16,10 @@ def rotation(data, until, flip_pivot):
     odd = n % 2
     r = n - 1 + odd
     model = cp.CpModel()
-    position = {team: model.new_int_var(0, n-1, "") for team in teams}
-    model.add_all_different(list(position.values()))
-    pivot = {}
-    for team, pos in position.items():
-        fixed = model.new_bool_var("")
-        pivot[team] = fixed
-        model.add(pos == r).only_enforce_if(fixed)
-        model.add(pos != r).only_enforce_if(~fixed)
-
     # Pozycja r jest nieruchoma. W nieparzystej lidze zastępuje ją pauza.
     # Pozostałe pozycje tworzą pary t+d i t-d modulo r.
     pattern = []
     homes = []
-    reverse = model.new_bool_var("")
     for t in range(r):
         row = [0] * n
         for d in range(odd, r // 2 + 1):
@@ -40,12 +30,36 @@ def rotation(data, until, flip_pivot):
             pattern.append((t, a, b))
         homes.append(row)
 
+    if odd:
+        domains = odd_positions(data, homes)
+        if not domains:
+            return None
+        position = {team: model.new_int_var_from_domain(cp.Domain.from_values(sorted(options)), "")
+                    for team, options in domains.items()}
+    else:
+        position = {team: model.new_int_var(0, n-1, "") for team in teams}
+    model.add_all_different(list(position.values()))
+    pivot = {}
+    if not odd:
+        for team, pos in position.items():
+            fixed = model.new_bool_var("")
+            pivot[team] = fixed
+            model.add(pos == r).only_enforce_if(fixed)
+            model.add(pos != r).only_enforce_if(~fixed)
+
+    reverse = model.new_bool_var("")
     roles = {}
+
     def home(team, t):
         if odd:
             # Zespół na pozycji t pauzuje w obu rundach niezależnie od reverse.
             if (team, t) not in roles:
                 leg, index = divmod(t, r)
+                if len(domains[team]) == 1:
+                    pos, = domains[team]
+                    if pos == index:
+                        return 0
+                    return 1 - reverse if homes[index][pos] != leg else reverse
                 values = [1 - reverse if v != leg else reverse for v in homes[index]]
                 values[index] = 0
                 role = model.new_bool_var("")
@@ -69,11 +83,14 @@ def rotation(data, until, flip_pivot):
             a, b = pair
             t = model.new_int_var(0, r-1, "")
             dates[key] = t
-            model.add(t == position[b]).only_enforce_if(pivot[a])
-            model.add(t == position[a]).only_enforce_if(pivot[b])
             wrap = model.new_int_var(-1, 1, "")
-            model.add(position[a] + position[b] == 2*t + r*wrap).only_enforce_if(
-                [~pivot[a], ~pivot[b]])
+            equation = position[a] + position[b] == 2*t + r*wrap
+            if odd:
+                model.add(equation)
+            else:
+                model.add(t == position[b]).only_enforce_if(pivot[a])
+                model.add(t == position[a]).only_enforce_if(pivot[b])
+                model.add(equation).only_enforce_if([~pivot[a], ~pivot[b]])
         return dates[key]
 
     for pick in data.get("tv_picks", []):
@@ -392,3 +409,65 @@ def permuted_circle(data, until):
         if best is not None:
             break
     return best
+
+
+def odd_positions(data, homes):
+    """Wyznacz możliwe pozycje w kole na podstawie transmisji i stadionów.
+
+    Przy nieparzystym n mecz w kolejce t łączy pozycje p i 2t-p modulo n.
+    Jedna pozycja wyznacza więc całą spójną składową grafu transmisji.
+    """
+    teams = data["teams"]
+    n = len(teams)
+    edges = {team: [] for team in teams}
+    known = {team: [] for team in teams}
+    for pick in data.get("tv_picks", []):
+        a, b = pick["teams"]
+        t = pick["round"] - 1
+        edges[a].append((b, t % n))
+        edges[b].append((a, t % n))
+        if pick.get("home") is not None:
+            known[pick["home"]].append((t, True))
+    for field in ("home_required", "home_forbidden"):
+        for rule in data.get(field, []):
+            known[rule["team"]].extend((t-1, field == "home_required") for t in rule["rounds"])
+
+    def assign(root, start):
+        positions = {root: start}
+        pending = [root]
+        while pending:
+            club = pending.pop()
+            for opponent, t in edges[club]:
+                pos = (2*t - positions[club]) % n
+                if opponent in positions:
+                    if positions[opponent] != pos:
+                        return None
+                elif pos in positions.values():
+                    return None
+                else:
+                    positions[opponent] = pos
+                    pending.append(opponent)
+        return positions
+
+    def compatible(positions, reverse):
+        for club, pos in positions.items():
+            for t, required in known[club]:
+                leg, index = divmod(t, n)
+                # Pauza pozostaje pauzą po odwróceniu wszystkich ról.
+                host = pos != index and bool(homes[index][pos] ^ reverse ^ leg)
+                if host != required:
+                    return False
+        return True
+
+    domains = {team: set() for team in teams}
+    for root in teams:
+        if domains[root]:
+            continue
+        for start in range(n):
+            positions = assign(root, start)
+            if positions and (compatible(positions, 0) or compatible(positions, 1)):
+                for club, pos in positions.items():
+                    domains[club].add(pos)
+        if not domains[root]:
+            return None
+    return domains

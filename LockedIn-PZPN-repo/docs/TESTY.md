@@ -283,3 +283,15 @@ python stress.py --shuffled --size 25 --seconds 4 --seed 65000 --count 100 --out
 `python verify_groups.py` powtarza kontrolę dowodów na 2000 losowych danych dla 4 i 5 klubów. W 891 przypadkach filtr zwrócił konflikt. Dla każdego z nich przegląd wszystkich układów par potwierdził sprzeczność przy użyciu wyłącznie wskazanych ID. Dalsze testy obejmują 48 sprzeczności oraz 96 rozwiązań dla lig po 9, 16, 17, 20, 24 i 25 klubów. Sprawdzamy wspólne i różne wykluczenia, losową kolejność terminów oraz zamknięcie stadionu. Poprawne terminarze sprawdza też walidator organizatora.
 
 W osobnej próbie dla grup 13 z 25, 11 z 24 i 9 z 17 klubów na ziarnach 67000 i 67001 v17 zwracała UNKNOWN po około 18 s. Wariant z kontrolą pojemności wykrył 400 z 400 sprzeczności dla ziaren 67000–67099, w tym także dla grup 7 z 16 klubów. Po rozszerzeniu zbiorów dat o sumy terminów meczów klubu wykrył także 400 z 400 sprzeczności z dodatkowym wykluczeniem dla każdej pary. Są to próby syntetyczne, bez gwarancji dla innych układów.
+
+## Dobór gospodarzy w v19
+
+`python verify_paired.py` zestawia wynik z pełnym przeglądem ustawień spełniających naprzemienność wewnątrz bloków. Wszystkie 80 wyników zgadza się dla 4, 6, 8 i 10 klubów, jednej rundy i rewanżów.
+
+Dla ziaren 75000–75099 z `verify_groups.cases(n, seed)[1]` porównano pierwszy plan `split_schedule` z v18 i v19. Druga próba zamyka stadion pierwszego gospodarza z planu v18 w kolejce jego meczu. Każda wersja miała 0,12 s na próbę. Walidator przyjął wszystkie plany. W 595 z 600 porównań v19 miała mniej przerw, w pięciu był remis. Wyniki dotyczą syntetycznych grup i pierwszego planu przed dalszą optymalizacją.
+
+| Kluby | Próby | Średnia przerw v18 | Średnia przerw v19 |
+|---|---:|---:|---:|
+| 16 | 200 | 104,84 | 62,92 |
+| 20 | 200 | 159,65 | 98,24 |
+| 24 | 200 | 229,58 | 144,80 |

@@ -1620,6 +1620,73 @@ def opponent_conflict(data):
     return None
 
 
+def paired_roles(data, games):
+    """Minimalne przerwy w rodzinie z naprzemiennymi rolami w parach kolejek."""
+    teams = data["teams"]
+    n = len(teams)
+    bits = {a: 1 << i for i, a in enumerate(teams)}
+    r = n-1
+    legs = data.get("legs", 1)
+    pairs = [[] for _ in range(r)]
+    for g in games:
+        if g["round"] <= r:
+            pairs[g["round"]-1].append(bits[g["home"]] | bits[g["away"]])
+
+    def patterns(edges):
+        # Dwa skojarzenia pełne tworzą rozłączne cykle parzyste.
+        adj = {}
+        for edge in edges:
+            a = edge & -edge
+            b = edge ^ a
+            adj.setdefault(a, []).append(b)
+            adj.setdefault(b, []).append(a)
+        masks = [0]
+        while adj:
+            stack = [(next(iter(adj)), 0)]
+            parts = [0, 0]
+            while stack:
+                a, color = stack.pop()
+                if a in adj:
+                    parts[color] |= a
+                    stack.extend((b, 1-color) for b in adj.pop(a))
+            masks = [m | p for m in masks for p in parts]
+        return masks
+
+    # Bit koduje gospodarza w kolejce nieparzystej i gościa w parzystej.
+    # Odległość Hamminga jest liczbą przerw między kolejnymi wzorami.
+    rows = [patterns(pairs[t]+pairs[t+1]) for t in range(0, r-1, 2)]
+    best = None
+    # Globalne odwrócenie ról nie zmienia kosztu. Obejmuje drugą połowę masek.
+    for start in rows[0][:len(rows[0])//2]:
+        paths = {start: (0, (start,))}
+        for row in rows[1:]:
+            paths = {m: min((cost+(m ^ prev).bit_count(), path+(m,))
+                            for prev, (cost, path) in paths.items()) for m in row}
+        for prev, (cost, path) in paths.items():
+            # Ostatnia kolejka jest pojedyncza. W rewanżach przejście
+            # z poprzedniej ma wagę 2, a styk z pierwszą tylko 1.
+            last = 0
+            for edge in pairs[-1]:
+                choice = prev & edge
+                if choice in (0, edge):
+                    choice = start & edge
+                    if choice in (0, edge):
+                        choice = edge & -edge
+                last |= choice
+            score = legs*(cost+(prev ^ last).bit_count()) + (legs-1)*(start ^ last).bit_count()
+            if best is None or score < best[0]:
+                best = score, path+(last,)
+    masks = best[1]
+    result = []
+    for g in games:
+        t = g["round"]-1
+        a, b = g["home"], g["away"]
+        if bool(masks[(t % r)//2] & bits[a]) == bool(t % 2):
+            a, b = b, a
+        result.append(dict(round=t+1, home=a, away=b))
+    return result
+
+
 def split_schedule(data, group, mask, until):
     """Dwie równe grupy. W nieparzystej lidze dodajemy klub oznaczający pauzę."""
     teams = data["teams"]
@@ -1659,21 +1726,35 @@ def split_schedule(data, group, mask, until):
     games = [dict(round=t+1, home=a, away=b) for t, a, b in fixtures]
     if data.get("legs", 1) == 2:
         games += [dict(round=g["round"]+r, home=g["away"], away=g["home"]) for g in games]
-    for attempt in range(3):
-        if attempt == 1:
-            # Odwrócenie wszystkich ról zachowuje długości serii i liczbę przerw.
-            games = [dict(round=g["round"], home=g["away"], away=g["home"]) for g in games]
-        elif attempt == 2:
-            if monotonic() >= until:
-                break
-            games = orient_dates(data, games, until)
-            if not games:
-                break
-        try:
-            validate(data, games)
-        except ValueError:
-            continue
-        return games
+    def checked(plan):
+        for attempt in range(2):
+            try:
+                return validate(data, plan)["breaks"], plan
+            except ValueError:
+                if not attempt:
+                    plan = [dict(round=g["round"], home=g["away"], away=g["home"]) for g in plan]
+        return None
+
+    best = checked(games)
+    if 4 <= n <= 24 and n % 2 == 0 and monotonic() < until:
+        def backwards(plan):
+            last = r*data.get("legs", 1)
+            return [dict(g, round=last+1-g["round"]) for g in plan]
+
+        # Pojedynczą kolejkę można też zostawić na początku.
+        for reverse in (False, True):
+            plan = paired_roles(data, backwards(games) if reverse else games)
+            if reverse:
+                plan = backwards(plan)
+            candidate = checked(plan)
+            if candidate and (not best or candidate[0] < best[0]):
+                best = candidate
+    if best:
+        return best[1]
+    if monotonic() < until:
+        plan = orient_dates(data, games, until)
+        if plan and (candidate := checked(plan)):
+            return candidate[1]
     return None
 
 

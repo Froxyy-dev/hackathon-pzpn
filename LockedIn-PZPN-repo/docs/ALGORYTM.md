@@ -168,3 +168,11 @@ Zwracamy identyfikatory reguł ograniczających te krawędzie. Dobór Q i S jest
 Jeżeli ograniczenia skupiają kompletny podgraf w odpowiedniej liczbie kolejek, `split_schedule` próbuje podzielić ligę na dwie grupy po h = ⌈n/2⌉ klubów. W nieparzystej lidze dodatkowy fikcyjny klub oznacza pauzę. Przy parzystym h dopuszczamy uzupełnienie grupy h−1 klubów o jeden klub. Mecze wewnętrzne układamy metodą kołową w h−1 kolejkach dla parzystego h lub w h kolejkach dla nieparzystego h. W drugim przypadku dwa kluby bez pary grają ze sobą. Pozostałe mecze między grupami wyznaczają cykliczne przesunięcia.
 
 Najpierw sprawdzamy ustalony wzór gospodarzy i jego pełne odwrócenie. Potem przy stałych terminach CP-SAT może dobrać role, używając jednej zmiennej logicznej na parę. Każdy kandydat przechodzi pełną walidację. W K3 zachowujemy pierwszy poprawny wynik przed dalszą minimalizacją przerw. W K4 wystarcza poprawny plan. Porażka konstrukcji uruchamia pozostałe metody.
+
+## Naprzemienne role w parach kolejek K3
+
+Dla konstrukcji dwugrupowej w lidze parzystej do 24 klubów `paired_roles` rozpatruje kolejki (1, 2), (3, 4) i tak dalej. Ostatnia zostaje pojedyncza. W każdej parze kolejek wymagamy, by każdy klub raz był gospodarzem. Suma dwóch skojarzeń pełnych to rozłączne cykle parzyste. Każdy cykl ma dwa naprzemienne kolorowania, a po wyborze jednego z nich znamy gospodarzy w obu kolejkach.
+
+Maska oznacza gospodarzy w pierwszej kolejce bloku i gości w drugiej. Między blokami liczba przerw jest odległością Hamminga masek. Dla każdej maski zapamiętujemy najtańszą drogę do niej. Przy rewanżach zapamiętujemy również maskę początkową, ponieważ styk rund kosztuje dodatkowo. Zamiana wszystkich ról zachowuje koszt, więc wystarczy połowa masek początkowych. W ostatniej kolejce każdy mecz można zorientować osobno. Najważniejsze jest przejście z przedostatniej kolejki, bo przy rewanżach ma wagę dwa. Remisy rozstrzyga styk rund o wadze jeden.
+
+Powtarzamy obliczenie od końca sezonu i porównujemy oba plany z pierwotną konstrukcją. To minimum w określonej rodzinie dla ustalonych dat, bez dodatkowych reguł gospodarzy. Pełna walidacja sprawdza te reguły osobno i odrzuca błędne warianty. Nie ma gwarancji globalnego minimum K3.

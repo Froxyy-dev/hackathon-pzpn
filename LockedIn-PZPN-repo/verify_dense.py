@@ -5,7 +5,8 @@ from random import Random
 from time import monotonic
 
 from check import validate
-from solver import Quality, Season, cp
+from solver.k3 import K3Quality
+from solver import Season, cp
 from verify_dates import enumerate_plans
 from verify_fresh import circle
 
@@ -67,7 +68,7 @@ def verify(n):
                     security_pairs=[dict(id="b", teams=rng.sample(teams, 2))])
         expected = exhaustive(data, plans)
         answers = []
-        status = Quality(Season(data), answers.append).dense_start(monotonic()+1)
+        status = K3Quality(Season(data), answers.append).dense_start(monotonic()+1)
         if expected is None:
             assert status == cp.INFEASIBLE and not answers, (seed, data)
         else:

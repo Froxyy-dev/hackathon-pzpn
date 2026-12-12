@@ -56,7 +56,7 @@ Warunki K5–K8 i L5 są włączane przez scored. Najpierw zapisujemy sprawdzony
 
 W parzystej lidze tylko dwie drużyny mogą grać idealnie naprzemiennie. Dwa zespoły z takim samym ciągiem ról nie mogłyby się spotkać. Stąd jedna runda ma co najmniej N−2 przerwy. Jeżeli jesienią dany zespół ma b przerw, pełny sezon lustrzany ma dla niego 2b + (b mod 2) przerw. Wynika to z nieparzystej długości jesieni i zamiany gospodarzy na wiosnę. Każdy z co najmniej N−2 zespołów z przerwą wnosi więc co najmniej trzy. Osiągnięcie 6 lub 18 dla ośmiu drużyn oraz 14 lub 42 dla szesnastu dowodzi optimum liczby przerw. Narzucone warunki mogą podnieść minimum.
 
-Dla K5 i L5 bez dodatkowych premii K6–K8 zaczynamy od [próby ułożenia koła](../solver/planning.py#L113), jeżeli liga jest parzysta i pozwala na serie występujące w tym wzorcu. Każdy klub ma w nim najwyżej jedną przerwę jesienią. Pomijamy próbę, gdy znane role któregoś klubu wymuszają co najmniej dwie. Przy sukcesie osiągamy matematyczne minimum. Przy niepowodzeniu pozostaje pełny model.
+Dla K5 i L5 bez dodatkowych premii K6–K8 zaczynamy od [próby ułożenia koła](../solver/planning.py#L114), jeżeli liga jest parzysta i pozwala na serie występujące w tym wzorcu. Każdy klub ma w nim najwyżej jedną przerwę jesienią. Pomijamy próbę, gdy znane role któregoś klubu wymuszają co najmniej dwie. Przy sukcesie osiągamy matematyczne minimum. Przy niepowodzeniu pozostaje pełny model.
 
 W K3 granicę może podwyższyć bilans gospodarzy w kolejnych terminach. [Opis przepływu](../solver/README.md#kiedy-można-skończyć-optymalizację-k3) pokazuje, jak policzyć ten efekt bez wyznaczania wszystkich meczów.
 
@@ -95,7 +95,7 @@ Funkcja `group_conflict` wybiera jako grupę kluby poza transmisjami jednej kole
 
 W K3 program najpierw próbuje przypisać kluby do pozycji w terminarzu kołowym. W kolejce t spotykają się pozycje t+d i t−d modulo długość rundy. Przy parzystej liczbie drużyn pozycja t gra z klubem nieruchomym. W K4 pozycja t pauzuje w obu rundach. Reguły TV i stadionów ograniczają dopuszczalne przypisania. Każdy znaleziony terminarz sprawdza jeszcze `check.py`.
 
-W pełnym modelu K3 o kolejności prób decyduje [solve_k3](../solver/planning.py#L200). Przy wielu ustalonych parach może zacząć od bezpośredniej minimalizacji. Gdy nadal brakuje pierwszego planu, liga liczy co najmniej 16 klubów i pozostaje ponad 7 sekund, program przeznacza do 1,45 s na [wzorzec z minimalną liczbą przerw](../reports/k3-v49.md). Potem może dopuścić drugą przerwę u części klubów.
+W pełnym modelu K3 o kolejności prób decyduje [solve_k3](../solver/planning.py#L201). Przy wielu ustalonych parach może zacząć od bezpośredniej minimalizacji. Gdy nadal brakuje pierwszego planu, liga liczy co najmniej 16 klubów i pozostaje ponad 7 sekund, program przeznacza do 1,45 s na [wzorzec z minimalną liczbą przerw](../reports/k3-v49.md). Potem może dopuścić drugą przerwę u części klubów.
 
 W próbach z indywidualnymi limitami przerw program wykorzystuje znane role. Kod sprowadza ustalone role z wiosny do jesieni, odwracając gospodarzy. Następnie dla każdej ustalonej roli oblicza parzystość sumy indeksu kolejki i wskaźnika gry u siebie. Przy idealnej naprzemienności ta wartość jest stała. Każda zmiana między kolejnymi obserwacjami wymusza co najmniej jedną przerwę. Próby jakości dopuszczają co najmniej tyle przerw dla tego klubu. Po niepowodzeniu program wraca do pełnego problemu bez dodatkowych limitów.
 

@@ -7,6 +7,7 @@ import unittest
 from time import monotonic
 
 from check import validate
+from solver.k3 import K3Quality
 from solver import Quality, Season, repair_hosts, repair_options, round_trade, solve, trade_limits
 
 
@@ -246,7 +247,7 @@ class SolverTests(unittest.TestCase):
                     model.add(phase[t] == val)
                 for a, b, change in zip(phase, phase[1:], flags):
                     model.add_bool_xor([a, b, ~change])
-                Quality.limit_breaks(model, flags, known, bound, limit)
+                K3Quality.limit_breaks(model, flags, known, bound, limit)
                 seen = set()
 
                 class Collect(cp.CpSolverSolutionCallback):
@@ -291,7 +292,7 @@ class SolverTests(unittest.TestCase):
 
     def test_k3_club_limits_include_slack_for_forced_breaks(self):
         data = case(teams=list("ABCDEFGHIJKLMNOPQRST"), scored=["K3"])
-        quality = Quality(Season(data), self.fail)
+        quality = K3Quality(Season(data), self.fail)
         bounds = [0, 1, 2, 4] + [0]*16
         limits = quality.start_limits(bounds, monotonic()+3, False, set())
         self.assertEqual(limits[-1][0][:4], [2, 2, 3, 5])
@@ -305,7 +306,7 @@ class SolverTests(unittest.TestCase):
         for t, role in enumerate("HHHAAAH"):
             season.model.add(season.h[0][t] == int(role == "H"))
         answers = []
-        quality = Quality(season, answers.append)
+        quality = K3Quality(season, answers.append)
         self.assertEqual(quality.forced_breaks()[0], 2)
         self.assertFalse(quality.bounded_start(monotonic()+1))
         self.assertTrue(quality.forced_start(monotonic()+1))
@@ -318,7 +319,7 @@ class SolverTests(unittest.TestCase):
         for t, role in enumerate("HHHAAAH"):
             season.model.add(season.h[0][t] == int(role == "H"))
         answers = []
-        quality = Quality(season, answers.append)
+        quality = K3Quality(season, answers.append)
         self.assertFalse(quality.forced_start(monotonic()+1))
         self.assertFalse(answers)
         self.assertTrue(quality.open_start(monotonic()+2))
@@ -336,7 +337,7 @@ class SolverTests(unittest.TestCase):
             index = 2-t if t <= 2 else t-1
             season.model.add(season.h[season.idx[g["home"]]][index] == 1)
         answers = []
-        quality = Quality(season, answers.append)
+        quality = K3Quality(season, answers.append)
         self.assertFalse(quality.paired_start(monotonic()+1, flexible_clubs=0))
         self.assertFalse(quality.paired_start(monotonic()+1))
         self.assertEqual(answers, [])
@@ -357,7 +358,7 @@ class SolverTests(unittest.TestCase):
                          for i, g in enumerate(games)]
                 data = case(scored=["K3"], legs=legs, tv_picks=picks)
                 answers = []
-                quality = Quality(Season(data), answers.append)
+                quality = K3Quality(Season(data), answers.append)
                 self.assertTrue(quality.paired_start(monotonic()+1))
                 self.assertEqual(len(answers), 1)
                 cost = validate(data, answers[0]["matches"])["breaks"]
@@ -371,7 +372,7 @@ class SolverTests(unittest.TestCase):
                 with self.subTest(legs=legs, reverse=reverse):
                     data, witness = optimal(16, 24, legs, 64, reverse=reverse)
                     answers = []
-                    quality = Quality(Season(data), answers.append)
+                    quality = K3Quality(Season(data), answers.append)
                     self.assertTrue(quality.paired_start(monotonic()+2, flexible_clubs=0))
                     self.assertEqual(len(answers), 1)
                     self.assertEqual(measure(data, answers[0]["matches"]),
@@ -396,7 +397,7 @@ class SolverTests(unittest.TestCase):
             dict(id="a", team="A", rounds=[1, 2]),
             dict(id="b", team="B", rounds=[2, 3])])
         answers = []
-        quality = Quality(Season(data), answers.append)
+        quality = K3Quality(Season(data), answers.append)
         self.assertFalse(quality.paired_start(monotonic()+1, flexible_clubs=0))
         self.assertFalse(quality.paired_start(monotonic()+1))
         self.assertEqual(answers, [])
@@ -778,7 +779,7 @@ class SolverTests(unittest.TestCase):
 
         data = case(legs=2, scored=["K3"], tv_picks=[tv("spring", 10, "A", "B", "B")])
         answers = []
-        quality = Quality(Season(data), answers.append)
+        quality = K3Quality(Season(data), answers.append)
         quality.prepare()
         with patch.object(quality, "reorient", return_value=None) as retry:
             self.assertTrue(quality.open_start(monotonic()+2))
@@ -805,12 +806,12 @@ class SolverTests(unittest.TestCase):
         data = case(scored=["K3"], home_required=[
             dict(id="h", team="A", rounds=[1, 2, 4, 5])])
         answers = []
-        quality = Quality(Season(data), answers.append)
+        quality = K3Quality(Season(data), answers.append)
         quality.prepare()
         self.assertEqual(quality.forced_breaks()[0], 2)
         probe = cp.CpSolver()
         probe.parameters.num_search_workers = 1
-        with patch("solver.quality.engine", return_value=probe):
+        with patch("solver.k3.engine", return_value=probe):
             self.assertTrue(quality.bounded_start(monotonic()+2))
         self.assertEqual(probe.parameters.search_branching, cp.FIXED_SEARCH)
         self.assertTrue(probe.parameters.stop_after_first_solution)
@@ -818,7 +819,7 @@ class SolverTests(unittest.TestCase):
         self.assertEqual(len(quality.x.model.proto.search_strategy), 0)
 
         retry = cp.CpSolver()
-        with patch("solver.quality.engine", return_value=retry), patch.object(
+        with patch("solver.k3.engine", return_value=retry), patch.object(
                 retry, "solve", return_value=cp.UNKNOWN):
             self.assertFalse(quality.bounded_start(monotonic()+2))
         self.assertNotEqual(retry.parameters.search_branching, cp.FIXED_SEARCH)
@@ -830,7 +831,7 @@ class SolverTests(unittest.TestCase):
 
         data = case(scored=["K3"], home_required=[
             dict(id="h", team="A", rounds=[1, 2, 4, 5])])
-        quality = Quality(Season(data), self.fail)
+        quality = K3Quality(Season(data), self.fail)
         strategies = []
 
         def timeout(probe, model):
@@ -851,7 +852,7 @@ class SolverTests(unittest.TestCase):
         # Cztery przerwy wymagane przez cztery grupy po dwa mecze w domu.
         data = case(teams=[str(i) for i in range(16)], scored=["K3"],
                     home_required=[dict(id="h", team="0", rounds=[1, 2, 4, 5, 7, 8, 10, 11])])
-        quality = Quality(Season(data), self.fail)
+        quality = K3Quality(Season(data), self.fail)
         self.assertEqual(quality.forced_breaks()[0], 4)
         self.feasible(data, seconds=4)
 

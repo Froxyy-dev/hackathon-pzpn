@@ -10,6 +10,7 @@ from .bounds import fixed_phases, forced_breaks
 from .circle import permuted_circle, rotation, sparse_circle
 from .conflicts import bye_conflict, group_conflict, opponent_conflict, overfull_conflict
 from .groups import group_from_roles, split_schedule
+from .k3 import K3Quality
 from .matchings import restricted_schedule
 from .model import HARD, Season, hard_search
 from .orientation import orient_dates
@@ -199,7 +200,7 @@ def improve_hosts(data, games, cost, end, publish):
 
 def solve_k3(season, initial, strategy, end, publish):
     """Próbuj kolejnych pułapów przerw. False oznacza potrzebę pełnego wyszukiwania."""
-    quality = Quality(season, publish)
+    quality = K3Quality(season, publish)
     if initial:
         quality.consider(initial, published=True)
 

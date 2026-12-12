@@ -5,7 +5,8 @@ import csv
 import sys
 from time import monotonic
 
-from solver import Quality, Season
+from solver.k3 import K3Quality
+from solver import Season
 from stress import SIZES, dense_instance, measure, mixed_instance, split_instance
 
 
@@ -38,7 +39,7 @@ def main():
         reference = measure(data, witness)
         for trial in range(1, args.repeat + 1):
             start = monotonic()
-            quality = Quality(Season(data), lambda _: None)
+            quality = K3Quality(Season(data), lambda _: None)
             ok = quality.bounded_start(monotonic() + budget, args.short)
             elapsed = monotonic() - start
             if trial == 1:

@@ -2,7 +2,8 @@
 """Kontrola startu dwugrupowego i powrotu do pełnego modelu."""
 from time import monotonic
 
-from solver import Quality, Season, solve
+from solver.k3 import K3Quality
+from solver import Season, solve
 from stress import check_schedule, split_instance
 
 
@@ -37,12 +38,12 @@ def main():
         for seed in range(22000, 22008):
             data = boundary_swap(n, seed)
             relaxed = dict(data, forbidden_match=[])
-            control = Quality(Season(relaxed), lambda _: None)
+            control = K3Quality(Season(relaxed), lambda _: None)
             control.prepare()
             if not control.block_start(monotonic()+1, control.forced_breaks()):
                 raise RuntimeError(f"Brak rozwiązania kontrolnego {n}, {seed}")
             check_schedule(relaxed, control.matches)
-            q = Quality(Season(data), lambda _: None)
+            q = K3Quality(Season(data), lambda _: None)
             q.prepare()
             block = q.alternating_block()
             if block is None or block[0] != n//2-1:

@@ -5,7 +5,8 @@ import csv
 import sys
 from time import monotonic
 
-from solver import Quality, Season
+from solver.k3 import K3Quality
+from solver import Season
 from verify_optimal_roles import measure, optimal
 
 
@@ -13,7 +14,7 @@ def check(seed, n, legs, broadcasts, reverse):
     data, games = optimal(n, seed, legs, broadcasts, reverse=reverse)
     target = measure(data, games)
     answers = []
-    quality = Quality(Season(data), answers.append)
+    quality = K3Quality(Season(data), answers.append)
     start = monotonic()
     attempts = [("minimum", 0, 1.45), ("quarter", n//4, 1.45), ("half", n//2, 1.25)]
     for name, flexible, budget in attempts:

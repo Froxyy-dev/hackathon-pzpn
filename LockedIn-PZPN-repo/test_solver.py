@@ -25,6 +25,21 @@ def tv(key, r, a, b, home=None):
 
 
 class SolverTests(unittest.TestCase):
+    def test_repair_includes_unplayable_dates_outside_tv(self):
+        from solver import repair_rounds
+        from verify_fresh import circle
+
+        teams = list("ABCDEFGH")
+        games = circle(teams, 1)
+        pair = {g["round"]: [g["home"], g["away"]] for g in games}
+        data = case(previous_schedule=games, played_rounds=1,
+                    new_tv_picks=[tv("T", 3, *pair[2])],
+                    home_forbidden=[dict(team=a, rounds=[4]) for a in pair[4]],
+                    home_required=[dict(team=a, rounds=[5]) for a in pair[5]],
+                    forbidden_match=[dict(teams=pair[6], rounds=[6])])
+        data["home_forbidden"].append(dict(team=pair[7][0], rounds=[7]))
+        self.assertEqual(repair_rounds(data), {2, 3, 4, 5, 6})
+
     def test_forced_change_counts_once_even_if_date_moves(self):
         from solver import repair_dates
         from verify_fresh import circle

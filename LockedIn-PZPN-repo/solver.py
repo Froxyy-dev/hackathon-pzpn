@@ -1565,6 +1565,22 @@ def remap_rounds(data, until):
     return None
 
 
+def repair_rounds(data):
+    """Zbierz terminy TV oraz kolejki, w których stare pary są niedozwolone."""
+    previous = {frozenset((g["home"], g["away"])): g["round"]
+                for g in data["previous_schedule"]}
+    picks = data.get("new_tv_picks", [])
+    affected = {pick["round"] for pick in picks}
+    affected.update(previous[frozenset(pick["teams"])] for pick in picks)
+    # Zamknięcie obu stadionów wyklucza nawet odwrócenie gospodarza.
+    # Takiej kolejki nie można zamrozić w lokalnym modelu naprawy.
+    future = sorted({t for t in previous.values() if t > data["played_rounds"]})
+    forbidden, _ = trade_limits(data, previous, future)
+    affected.update(t for pair, t in previous.items()
+                    if t > data["played_rounds"] and t in forbidden.get(pair, ()))
+    return affected
+
+
 def repair(data, end, publish):
     """K23. Zamroź historię i maksymalizuj liczbę zachowanych spotkań."""
     updated = dict(data, tv_picks=data.get("tv_picks", []) + data.get("new_tv_picks", []))
@@ -1573,10 +1589,7 @@ def repair(data, end, publish):
         publish(direct)
         return
     picks = data.get("new_tv_picks", [])
-    moved = {frozenset(pick["teams"]) for pick in picks}
-    affected = {pick["round"] for pick in picks}
-    affected.update(game["round"] for game in data["previous_schedule"]
-                    if frozenset((game["home"], game["away"])) in moved)
+    affected = repair_rounds(data)
     # Przed budową pełnego modelu spróbuj osobno ustalić daty i gospodarzy.
     options = sorted({g["round"] for g in data["previous_schedule"]
                       if g["round"] > data["played_rounds"] and g["round"] not in affected})

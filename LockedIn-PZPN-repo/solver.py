@@ -1517,6 +1517,12 @@ def bye_conflict(data):
                 if club not in blocked:
                     busy[t % n].setdefault(club, reason)
 
+    return matching_conflict(teams, busy)
+
+
+def matching_conflict(teams, busy):
+    """Znajdź skojarzenie kolejek z różnymi opcjami albo zwróć ID blokad."""
+    n = len(teams)
     owner = {}
 
     def augment(t, rounds, clubs):
@@ -1531,6 +1537,8 @@ def bye_conflict(data):
         return False
 
     for t in sorted(range(n), key=lambda r: -len(busy[r])):
+        if not busy[t]:  # Pozostałe kolejki przyjmą dowolne wolne opcje.
+            break
         rounds, clubs = set(), set()
         if not augment(t, rounds, clubs):
             # Każdy osiągalny klub ma już swoją kolejkę. Razem z t
@@ -1539,6 +1547,65 @@ def bye_conflict(data):
             ids = {rule for r in rounds for team in teams if team not in clubs
                    for rule in busy[r][team]}
             return sorted(ids)
+    return None
+
+
+def opponent_conflict(data):
+    """Czy każdy klub osobno może przypisać kolejkom wszystkich rywali i pauzę?"""
+    teams = data["teams"]
+    n = len(teams)
+    rounds = n - 1 + n % 2
+    rivals = {a: [b for b in teams if b != a] + [None]*(n % 2) for a in teams}
+    blocked = {a: [{} for _ in range(rounds)] for a in teams}
+
+    def ban(a, b, t, reason):
+        blocked[a][t].setdefault(b, reason)
+        blocked[b][t].setdefault(a, reason)
+
+    for rule in data.get("forbidden_match", []):
+        a, b = rule["teams"]
+        for number in rule["rounds"]:
+            ban(a, b, (number-1) % rounds, (rule["id"],))
+    for pick in data.get("tv_picks", []):
+        t = (pick["round"]-1) % rounds
+        a, b = pick["teams"]
+        for club, other in ((a, b), (b, a)):
+            for rival in rivals[club]:
+                if rival != other:
+                    blocked[club][t].setdefault(rival, (pick["id"],))
+                    if rival is not None:
+                        blocked[rival][t].setdefault(club, (pick["id"],))
+
+    # W pierwszej rundzie gospodarz rewanżu musi być gościem.
+    # Klub bez możliwości gry u siebie może nadal pauzować.
+    no_home = [{} for _ in range(rounds)]
+    no_away = [{} for _ in range(rounds)]
+    for field in ("home_required", "home_forbidden"):
+        required = field == "home_required"
+        for rule in data.get(field, []):
+            club, key = rule["team"], rule["id"]
+            for number in rule["rounds"]:
+                leg, t = divmod(number-1, rounds)
+                exclude_away = required != bool(leg)
+                excluded = no_away if exclude_away else no_home
+                excluded[t][club] = key
+                if required and n % 2:
+                    blocked[club][t].setdefault(None, (key,))
+    for t, (home, away) in enumerate(zip(no_home, no_away)):
+        for group in (home, away):
+            for a, b in combinations(group, 2):
+                ban(a, b, t, (group[a], group[b]))
+        for a in home:
+            if a not in away:
+                continue
+            for b in teams:
+                if b != a:
+                    ban(a, b, t, (home[a], away[a]))
+
+    for a in teams:
+        conflict = matching_conflict(rivals[a], blocked[a])
+        if conflict:
+            return conflict
     return None
 
 
@@ -1603,8 +1670,9 @@ def solve(data, seconds=None, on_result=None):
         even_rotation = (data.get("scored") == ["K3"] and n >= 16 and n % 2 == 0
                          and streak >= (3 if mirrored else 2))
         odd_league = data.get("scored") == ["K4"] and n % 2 == 1
-        if odd_league:
-            conflict = bye_conflict(data) or group_conflict(data)
+        if odd_league or data.get("scored") == ["K3"]:
+            conflict = (bye_conflict(data) or group_conflict(data)) if odd_league else None
+            conflict = conflict or opponent_conflict(data)
             if conflict:
                 publish({"status": "INFEASIBLE_PROVEN", "conflict": conflict})
                 return result

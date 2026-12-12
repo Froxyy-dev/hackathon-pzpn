@@ -148,18 +148,19 @@ def shuffled_instance(kind, seed, size=None):
     """Przetasuj wszystkie kolejki, a potem dobierz gospodarzy bez serii HHHH i AAAA."""
     from ortools.sat.python import cp_model as cp
 
-    n = size or SIZES["K3"][-1]
-    if kind != "K3" or n not in SIZES["K3"]:
-        raise ValueError("Shuffled leagues require 16, 20 or 24 clubs in K3")
+    if kind not in ("K3", "K4") or (size is not None and size not in SIZES[kind]):
+        raise ValueError("Shuffled leagues require a supported size for K3 or K4")
+    n = size or SIZES[kind][-1]
+    rounds = n - 1 + n % 2
     rng = random.Random(seed)
     teams = [f"C{i}" for i in range(n)]
     legs = 1 + seed % 2
-    order = list(range(1, n))
+    order = list(range(1, rounds+1))
     rng.shuffle(order)
-    games = circle(teams, 1)
+    games = [g for g in circle(teams+[None]*(n % 2), 1) if g["home"] and g["away"]]
     # Osobny model generatora ustala wyłącznie role w znanych parach.
     model = cp.CpModel()
-    roles = {a: [None] * (n-1) for a in teams}
+    roles = {a: [None] * rounds for a in teams}
     decisions = []
     for g in games:
         g["round"] = t = order[g["round"]-1]
@@ -169,8 +170,10 @@ def shuffled_instance(kind, seed, size=None):
         decisions.append(keep)
     for row in roles.values():
         if legs == 2:
-            row = row + [~v for v in row]
+            row = row + [~v if v is not None else None for v in row]
         for t in range(len(row)-3):
+            if any(v is None for v in row[t:t+4]):
+                continue
             model.add_bool_or(row[t:t+4])
             model.add_bool_or(~v for v in row[t:t+4])
     probe = cp.CpSolver()
@@ -190,8 +193,10 @@ def shuffled_instance(kind, seed, size=None):
             pick["home"] = g["home"]
         picks.append(pick)
     if legs == 2:
-        games += [dict(round=g["round"]+n-1, home=g["away"], away=g["home"]) for g in games]
+        games += [dict(round=g["round"]+rounds, home=g["away"], away=g["home"]) for g in games]
     data = dict(teams=teams, legs=legs, scored=[kind], tv_picks=picks)
+    if n % 2:
+        data["allow_byes"] = True
     return add_constraints(data, games, seed)
 
 
@@ -425,7 +430,7 @@ def main():
     parser.add_argument("--cycle-length", type=int, choices=range(3, 7))
     variants.add_argument("--odd-groups", action="store_true", help="K4 with two odd groups")
     variants.add_argument("--split", action="store_true", help="K3 with two equal groups")
-    variants.add_argument("--shuffled", action="store_true", help="K3 with all rounds permuted")
+    variants.add_argument("--shuffled", action="store_true", help="K3 or K4 with all rounds permuted")
     variants.add_argument("--dense", action="store_true", help="K3 with 40–100%% of pairings fixed")
     variants.add_argument("--mixed", action="store_true", help="Add multiple interacting hard constraints")
     parser.add_argument("--size", type=int, choices=sorted(set().union(*SIZES.values())),
@@ -436,7 +441,7 @@ def main():
     generate = mixed_instance if args.mixed else instance
     kinds = ["K23"] if args.repair_cycle or args.trades or args.repair_block else list(SIZES)
     if args.shuffled:
-        generate, kinds = shuffled_instance, ["K3"]
+        generate, kinds = shuffled_instance, ["K3", "K4"]
     if args.dense:
         generate, kinds = dense_instance, ["K3"]
     if args.split:

@@ -265,3 +265,15 @@ Skrypt `verify_roles.py` sprawdza sam wybór gospodarzy dla 240 syntetycznych li
 [Porównanie v15 z v16](../reports/k3-shuffled.csv) dotyczy 24 klubów. W próbie 6 s uwzględniono ziarna 60000–60019 z pominięciem końcówek 0 i 1, czyli przypadków z 48 transmisjami poniżej progu nowej metody. Obie wersje uruchomiono po razie na każdym wejściu, naprzemiennie zmieniając kolejność, na współdzielonym komputerze. Mierzono czas do pierwszego wywołania funkcji zapisującej rozwiązanie od startu `solve`. Suma przerw w pierwszych terminarzach spadła z 5104 do 3270, w końcowych z 3516 do 3212. Pierwsze wyniki poprawiły się 16 razy, końcowe 14 razy przy jednym remisie i jednej porażce (60015, 292 wobec 314). Mediana czasu do pierwszej odpowiedzi wzrosła z 2,24 do 2,51 s.
 
 Druga próba obejmuje sześć kolejnych porównań z limitem 20 s wraz ze startem programu. Użyto dwóch logicznych CPU na proces, limitu przestrzeni adresowej 1 GiB i stosu 8 MiB. Pierwszy zapis odczytywano co około 15 ms. W obu wersjach wszystkie procesy zakończyły się kodem 0 przed limitem. Suma przerw w pierwszych zaobserwowanych terminarzach spadła z 2082 do 1302, w końcowych z 1316 do 1258. Każdy z sześciu wyników końcowych był lepszy. W obu seriach pierwsze i ostatnie terminarze sprawdzono dwoma walidatorami. Czasy i jakość zależą od obciążenia maszyny.
+
+### K3 i K4, dostępność rywali
+
+`python verify_opponents.py` sprawdza dowody dla 2000 losowych lig z 4 i 5 klubami, po 1000 każdego rozmiaru. Zachowuje tylko reguły z dowodu, przegląda wszystkie układy par i sprawdza obie orientacje meczu wraz z ewentualnym rewanżem. Potwierdzono 855 dowodów dla 4 klubów i 626 dla 5 klubów.
+
+Dalsze 140 par prób obejmuje ligi od 9 do 25 klubów. Terminarz kołowy dowodzi wykonalności kontroli. W wariancie sprzecznym k różnych rywali jednego klubu ma do dyspozycji k−1 terminów. W osobnym uruchomieniu `solve` z budżetem 4 s wszystkie 280 odpowiedzi miało poprawny status. Na ziarnach 66000 i 66001 z 25 klubami i 13 rywalami v16 zwróciła UNKNOWN po około 18,5 s. Wersja v17 rozstrzyga obie sprzeczności przed CP-SAT.
+
+Generator `--shuffled` obsługuje też K4. Przykład odtwarzający serię 100 poprawnych odpowiedzi
+
+```bash
+python stress.py --shuffled --size 25 --seconds 4 --seed 65000 --count 100 --output out/shuffled-65000.jsonl
+```

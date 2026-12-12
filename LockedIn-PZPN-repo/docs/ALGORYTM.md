@@ -146,3 +146,9 @@ Gdy próby z limitami na klub nie dały terminarza, a liczba wpisów TV wynosi c
 Jeśli pozostaje ponad 0,15 s budżetu próby, `Quality.reorient` zachowuje daty i przeciwników. Dla każdej pary tworzy jedną zmienną logiczną. Zmienna wskazuje, czy pozostawić dotychczasowego gospodarza. Rola drugiego klubu jest przeciwna, a rewanż odwraca obie role. Ograniczenia stadionów, transmisji, bezpieczeństwa i długości serii pozostają aktywne. Ograniczenia zależne wyłącznie od dat są już spełnione.
 
 Dla dwóch kolejnych ról zmienna kosztu równa zero wymaga zmiany roli. Minimalizacja obciąża więc każdą parę identycznych ról. Przy rewanżach przerwa wewnątrz rundy ma wagę dwa, a przerwa na styku rund wagę jeden. Ostateczne porównanie obu terminarzy opiera się na przeliczeniu rzeczywistych przerw w `check.py`. Jeżeli próba wyboru gospodarzy nie zwróci planu, pozostaje pierwszy terminarz. Jeżeli nie udało się nawet przypisać dat, solver przechodzi do dalszego wyszukiwania. Niepowodzenie lokalnej próby nie rozstrzyga sprzeczności.
+
+## Dostępne terminy rywali w K3 i K4
+
+Przed CP-SAT funkcja `opponent_conflict` rozpatruje każdy klub osobno. Po lewej stronie grafu są kolejki, po prawej rywale oraz jedna pauza dla nieparzystej ligi. Transmisje, zakazane terminy par i wymuszone role eliminują krawędzie. Rewanże sprowadzamy do terminów pierwszej rundy z zamianą gospodarza i gościa. Zakaz gry u siebie pozwala na pauzę, natomiast obowiązek gry u siebie ją wyklucza.
+
+Jeżeli nie ma skojarzenia pełnego, zbiory osiągalne po ostatniej nieudanej próbie powiększenia skojarzenia dają dowód z twierdzenia Halla. Zwracamy ID blokad wystarczających do wykazania braku terminarza. Znalezienie skojarzeń dla wszystkich klubów jest tylko warunkiem koniecznym. Przypisania różnych klubów mogą się wzajemnie wykluczać.

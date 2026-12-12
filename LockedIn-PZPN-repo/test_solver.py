@@ -25,6 +25,37 @@ def tv(key, r, a, b, home=None):
 
 
 class SolverTests(unittest.TestCase):
+    def test_break_windows_match_all_admissible_phases(self):
+        from itertools import product
+        from ortools.sat.python import cp_model as cp
+
+        for known in ([], [(2, 1)], [(0, 0), (5, 1)],
+                      [(1, 0), (3, 0), (4, 1)], [(0, 0), (2, 1), (5, 0)]):
+            bound = sum(a != b for (_, a), (_, b) in zip(known, known[1:]))
+            for limit in range(5):
+                model = cp.CpModel()
+                phase = [model.new_bool_var("") for _ in range(6)]
+                flags = [model.new_bool_var("") for _ in range(5)]
+                for t, val in known:
+                    model.add(phase[t] == val)
+                for a, b, change in zip(phase, phase[1:], flags):
+                    model.add_bool_xor([a, b, ~change])
+                Quality.limit_breaks(model, flags, known, bound, limit)
+                seen = set()
+
+                class Collect(cp.CpSolverSolutionCallback):
+                    def on_solution_callback(self):
+                        seen.add(tuple(self.value(v) for v in phase))
+
+                solver = cp.CpSolver()
+                solver.parameters.enumerate_all_solutions = True
+                solver.parameters.num_search_workers = 1
+                solver.solve(model, Collect())
+                expected = {p for p in product((0, 1), repeat=6)
+                            if all(p[t] == v for t, v in known)
+                            and sum(a != b for a, b in zip(p, p[1:])) <= max(bound, limit)}
+                self.assertEqual(seen, expected, (known, limit))
+
     def test_k3_role_search_keeps_dates_and_improves_first_plan(self):
         from unittest.mock import patch
         from verify_fresh import circle

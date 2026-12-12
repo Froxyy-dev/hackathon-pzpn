@@ -578,6 +578,27 @@ class Quality:
         attempts.append(([3] * self.x.n, 1.0, True))
         return attempts
 
+    @staticmethod
+    def limit_breaks(model, row, known, bound, limit):
+        """Ogranicz liczbę zmian fazy w pierwszej rundzie ligi parzystej."""
+        slack = max(0, limit - bound)
+        if slack >= 2 or not known:
+            model.add(sum(row) <= bound + slack)
+            return
+        # W przedziale między znanymi fazami liczba zmian ma ustaloną
+        # parzystość. Przy zapasie poniżej dwóch musi być minimalna.
+        for (t, a), (u, b) in zip(known, known[1:]):
+            if a == b:
+                model.add_bool_and([~v for v in row[t:u]])
+            else:
+                model.add_exactly_one(row[t:u])
+        # Tylko poza skrajnymi ustalonymi rolami może zostać jedna zmiana.
+        ends = row[:known[0][0]] + row[known[-1][0]:]
+        if slack:
+            model.add_at_most_one(ends)
+        else:
+            model.add_bool_and([~v for v in ends])
+
     def bounded_start(self, until, short_budget=False):
         """Szukaj pierwszego terminarza z limitem przerw na klub w jesieni."""
         if not self.prepared:
@@ -593,12 +614,13 @@ class Quality:
                 return True
         attempts = self.start_limits(bounds, until, short_budget, fixed_pairs)
         dense = 2 * len(fixed_pairs) >= len(self.x.pairs)
+        phases = self.fixed_phases()
         for limits, fraction, fast_presolve in attempts:
             if monotonic() >= until:
                 break
             model = self.x.model.clone()
-            for row, bound, limit in zip(self.first, bounds, limits):
-                model.add(sum(row) <= max(limit, bound))
+            for row, known, bound, limit in zip(self.first, phases, bounds, limits):
+                self.limit_breaks(model, row, known, bound, limit)
             remaining = until - monotonic()
             solver = engine(remaining * fraction)
             solver.parameters.cp_model_probing_level = 0

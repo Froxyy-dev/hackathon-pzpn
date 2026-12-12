@@ -196,3 +196,9 @@ To ograniczona rodzina rozwiązań. Walidacja obejmuje cały terminarz, w tym d�
 ## Częściowe grupy w v22
 
 Jeżeli nie wykryto kompletnej grupy, szukamy co najmniej trzech par z identycznym zbiorem q dopuszczalnych terminów. Liczba q musi się zgadzać z długością części wewnętrznej szablonu. Rozważamy najpierw zbiory o największej liczbie par. Gdy ich końce mieszczą się w jednej połowie ligi, traktujemy te kluby jako zalążek grupy. Pozostałe miejsca wypełnia konstrukcja, a w modelu przypisania można na nie wybrać dowolne pozostałe kluby. Próg trzech par służy wyłącznie do wyboru próby. Nie ma wpływu na dowody sprzeczności.
+
+## Rozpoznawanie grup po rolach w v23
+
+Jeżeli konstrukcja wynikająca z ograniczeń par i metoda kołowa nie dały terminarza, `group_from_roles` sprawdza jeszcze hipotezę o meczach międzygrupowych na końcu rundy. Przy kolejnych przesunięciach gospodarzem jest na przemian jedna lub druga grupa. Gospodarz wskazany przez TV lub obowiązek gry u siebie pozwalają więc ustalić stronę klubu. Rewanże odwracają role. W lidze parzystej podobnie działa zamknięcie stadionu. W nieparzystej klub może wtedy pauzować, dlatego taki wniosek pomijamy.
+
+Sprzeczność przypisań wyklucza tylko ten szablon. Pełny model może nadal znaleźć rozwiązanie. Po walidacji planu dwugrupowego program od razu przekazuje wynik do zapisu. Dopiero potem w K3 przy dostatecznym budżecie powstaje pełny model jakości. Pierwszy wynik pozostaje dostępny, dopóki solver nie znajdzie lepszego.

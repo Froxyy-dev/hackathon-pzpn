@@ -225,7 +225,7 @@ class Quality:
         self.matches = None
         self.prepared = False
 
-    def consider(self, games):
+    def consider(self, games, *, published=False):
         metrics = validate(self.x.d, games)
         breaks = metrics["breaks"]
         missed = sum(w for key, w in self.bonus.items() if not metrics[key])
@@ -233,8 +233,9 @@ class Quality:
         if (cost, breaks) < self.best:
             self.best = cost, breaks
             self.matches = games
-            self.publish(dict(status="FEASIBLE", matches=games,
-                              penalties={"breaks": breaks}, conflict=[]))
+            if not published:
+                self.publish(dict(status="FEASIBLE", matches=games,
+                                  penalties={"breaks": breaks}, conflict=[]))
 
     def prepare(self):
         x = self.x
@@ -1947,6 +1948,42 @@ def fit_role_template(data, games, group, left, right, mask, until):
     return result
 
 
+def group_from_roles(data):
+    """Czy znane role dopuszczają końcówkę z przesunięciami między grupami?"""
+    n = len(data["teams"])
+    h = (n+1)//2
+    r = 2*h-1
+    q = h-1+h%2
+    sides = {}
+
+    def record(a, day, away):
+        leg, t = divmod(day-1, r)
+        if t < q:
+            return True
+        # Pierwsze przesunięcie to h % 2. Kolejne zmieniają
+        # gospodarza, podobnie jak przejście do rewanżów.
+        side = (t-q + h%2 + leg + away) % 2
+        return sides.setdefault(a, side) == side
+
+    for pick in data.get("tv_picks", []):
+        if pick.get("home") is not None:
+            for a in pick["teams"]:
+                if not record(a, pick["round"], a != pick["home"]):
+                    return None
+    for field in ("home_required", "home_forbidden"):
+        if n%2 and field == "home_forbidden":
+            continue  # Zamknięcie stadionu pozwala pauzować.
+        for rule in data.get(field, []):
+            for day in rule["rounds"]:
+                if not record(rule["team"], day, field == "home_forbidden"):
+                    return None
+
+    left = {a for a, side in sides.items() if not side}
+    if not left or len(left) > h or len(sides)-len(left) > n-h or len(sides) < h//2:
+        return None
+    return left, (1<<q)-1
+
+
 def split_schedule(data, group, mask, until):
     """Dwie równe grupy. W nieparzystej lidze dodajemy klub oznaczający pauzę."""
     teams = data["teams"]
@@ -2184,10 +2221,6 @@ def solve(data, seconds=None, on_result=None):
         split = None
         if blocks:
             split = split_schedule(data, *blocks[0], min(end, monotonic()+0.25))
-            if split and odd_league:
-                publish(dict(status="FEASIBLE", matches=split,
-                             penalties={"breaks": validate(data, split)["breaks"]}, conflict=[]))
-                return result
         odd_rotation = odd_league and streak >= (2 if mirrored else 1)
         if not split and (even_rotation or odd_rotation):
             until = monotonic() + min(seconds * 0.12, 1.5)
@@ -2199,13 +2232,23 @@ def solve(data, seconds=None, on_result=None):
                 publish(dict(status="FEASIBLE", matches=games,
                              penalties={"breaks": stats["breaks"]}, conflict=[]))
                 return result
+        if (not split and (odd_league or even_rotation) and n >= 9
+                and (data.get("separated_matches") or len(data.get("tv_picks", [])) >= n)
+                and end-monotonic() > 0.1):
+            candidate = group_from_roles(data)
+            if candidate and candidate not in blocks[:1]:
+                split = split_schedule(data, *candidate, min(end, monotonic()+0.25))
+        if split:
+            # Zapisz sprawdzony plan przed budową pełnego modelu jakości.
+            publish(dict(status="FEASIBLE", matches=split,
+                         penalties={"breaks": validate(data, split)["breaks"]}, conflict=[]))
+            if odd_league or end-monotonic() <= 2:
+                return result
         season = Season(data)
         if season.scored == {"K3"} and n % 2 == 0 and (split or end - monotonic() > 2):
             quality = Quality(season, publish)
             if split:
-                quality.consider(split)
-                if end - monotonic() <= 2:
-                    return result
+                quality.consider(split, published=True)
             remaining = end - monotonic()
             until = monotonic() + min(2.6, 0.45 * remaining)
             if quality.bounded_start(until, short_budget=remaining < 7) or split:

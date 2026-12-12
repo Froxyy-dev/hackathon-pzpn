@@ -311,3 +311,9 @@ Przed dodaniem wspólnego modelu z rolami przypadek 79000 dla 25 klubów kończy
 ## Niepełne grupy w v22
 
 `python verify_partial_groups.py` usuwa losowo część ograniczeń par wewnątrz grupy. Pozostałe warunki z `verify_group_constraints.mixed` pozostają bez zmian, więc nadal istnieje wcześniej zweryfikowany terminarz. Dla każdej z czterech szans zachowania pojedynczej reguły (80%, 50%, 35% i 20%) generator tworzy 100 prób K3 i 100 prób K4. We wszystkich 800 przypadkach `solve` przy budżecie 1 s zwróciło poprawny plan potwierdzony przez walidator. W 400 próbach K3 rezultat miał 32 przerwy dla jednej rundy i 76 dla dwóch. To wyniki konstrukcji dla tego generatora, bez twierdzenia o optymalności.
+
+## Pierwszy plan bez pełnego modelu w v23
+
+`python verify_role_groups.py` wywołuje `solve` przy budżecie 1 s i wymusza błąd, gdyby program spróbował zbudować pełny model `Season`. Przy 9, 16, 17, 20, 24 i 25 klubach na ziarnach 84000–84099 wszystkie 600 prób z generatorów `odd_instance` i `split_instance` zwróciło poprawny plan. Sprawdzamy również, czy funkcja przekazała go do zapisu dokładnie raz i podała właściwą liczbę przerw.
+
+Na kolejnych dziesięciu ziarnach 84100–84109 dla tych samych rozmiarów porównaliśmy wyniki przy PYTHONHASHSEED równym 1 oraz 551. Wszystkie 60 par wyników miało identyczny SHA-256 po serializacji JSON z posortowanymi kluczami. To kontrola powtarzalności badanych przypadków. Limit czasu i wielowątkowa optymalizacja mogą wpływać na inne wyniki.

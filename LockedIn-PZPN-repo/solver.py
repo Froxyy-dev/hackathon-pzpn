@@ -2312,17 +2312,38 @@ def solve(data, seconds=None, on_result=None):
             candidate = group_from_roles(data)
             if candidate and candidate not in blocks[:1]:
                 split = split_schedule(data, *candidate, min(end, monotonic()+0.25))
-        if split:
-            # Zapisz sprawdzony plan przed budową pełnego modelu jakości.
-            publish(dict(status="FEASIBLE", matches=split,
-                         penalties={"breaks": validate(data, split)["breaks"]}, conflict=[]))
+        # Wiele transmisji może określać koło nawet po zmianie kolejności
+        # kolejek. Zapisz taki plan przed budową modelu CP-SAT. Dalsze
+        # próby z limitem przerw zachowują lepszy z uzyskanych wyników.
+        initial = split
+        if (not initial and data.get("scored") == ["K3"] and n >= 16 and n % 2 == 0
+                and end-monotonic() > 0.3):
+            initial = permuted_circle(data, min(end, monotonic()+0.25))
+        if initial:
+            cost = validate(data, initial)["breaks"]
+            publish(dict(status="FEASIBLE", matches=initial,
+                         penalties={"breaks": cost}, conflict=[]))
+            # Zostaw daty odtworzone z koła. Model ról może poprawić
+            # liczbę przerw, ale nie może wycofać pierwszego zapisu.
+            if not split and end-monotonic() > 0.2:
+                other = orient_dates(data, initial, min(end, monotonic()+0.6),
+                                     minimize_breaks=True)
+                if other:
+                    try:
+                        improved = validate(data, other)["breaks"]
+                    except ValueError:
+                        improved = cost
+                    if improved < cost:
+                        initial = other
+                        publish(dict(status="FEASIBLE", matches=initial,
+                                     penalties={"breaks": improved}, conflict=[]))
             if odd_league or end-monotonic() <= 2:
                 return result
         season = Season(data)
-        if season.scored == {"K3"} and n % 2 == 0 and (split or end - monotonic() > 2):
+        if season.scored == {"K3"} and n % 2 == 0 and (initial or end - monotonic() > 2):
             quality = Quality(season, publish)
-            if split:
-                quality.consider(split, published=True)
+            if initial:
+                quality.consider(initial, published=True)
             remaining = end - monotonic()
             # Dwie transmisje tej samej pary w obu rundach liczymy raz.
             fixed = {frozenset(p["teams"]) for p in data.get("tv_picks", [])}
@@ -2335,19 +2356,11 @@ def solve(data, seconds=None, on_result=None):
                     return result
                 remaining = end-monotonic()
             until = monotonic() + min(2.6, 0.45 * remaining)
-            if quality.bounded_start(until, short_budget=remaining < 7) or split:
+            if quality.bounded_start(until, short_budget=remaining < 7) or initial:
                 quality.improve(end)
                 return result
             if len(data.get("tv_picks", [])) >= 3*n and end - monotonic() > 1.6:
                 if quality.open_start(monotonic()+min(1.25, 0.255*(end-monotonic()))):
-                    quality.improve(end)
-                    return result
-            # Gdy limity przerw zawodzą, sprawdź jeszcze koło z dowolną
-            # permutacją kolejek. Zostaw czas na pełny model i dowód konfliktu.
-            if n >= 16 and end - monotonic() > 0.8:
-                games = permuted_circle(data, monotonic() + min(0.15, 0.08*(end-monotonic())))
-                if games:
-                    quality.consider(games)
                     quality.improve(end)
                     return result
             # Przywróć bramki do wyznaczania konfliktów w pełnym modelu.

@@ -441,6 +441,31 @@ class SolverTests(unittest.TestCase):
                             and sum(a != b for a, b in zip(p, p[1:])) <= max(bound, limit)}
                 self.assertEqual(seen, expected, (known, limit))
 
+    def test_unresolved_lower_limit_keeps_optimization_open(self):
+        from unittest.mock import patch
+        from solver import cp
+
+        for first, can_stop in ((cp.UNKNOWN, False), (cp.INFEASIBLE, True)):
+            with self.subTest(first=first):
+                quality = Quality(Season(case(scored=["K3"])), self.fail)
+                quality.best = (6, 12)
+                with patch.object(quality, "target", side_effect=[first, cp.FEASIBLE]) as target, \
+                        patch.object(quality, "retry_order", return_value=cp.UNKNOWN) as retry:
+                    self.assertEqual(quality.try_break_limits(0, monotonic() + 10), can_stop)
+                    self.assertEqual([call.kwargs["slack"] for call in target.call_args_list], [0, 2])
+                    self.assertEqual(retry.call_count, 2 if first == cp.UNKNOWN else 0)
+
+    def test_break_limit_retry_stops_at_first_decision(self):
+        from unittest.mock import patch
+        from solver import cp
+
+        quality = Quality(Season(case(scored=["K3"])), self.fail)
+        with patch.object(quality, "retry_order", return_value=cp.FEASIBLE) as retry:
+            self.assertEqual(quality.retry_break_limit(2, monotonic() + 10), cp.FEASIBLE)
+            retry.assert_called_once()
+            self.assertEqual(quality.retry_break_limit(2, monotonic()), cp.UNKNOWN)
+            retry.assert_called_once()
+
     def test_k3_role_search_keeps_dates_and_improves_first_plan(self):
         from unittest.mock import patch
         from verify_fresh import circle

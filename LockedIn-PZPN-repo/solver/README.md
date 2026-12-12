@@ -61,6 +61,16 @@ Niepowodzenie pojedynczej konstrukcji pozwala wypróbować kolejną. Status `INF
 
 **K4. Co jeśli każda para ma kilka równie dobrych terminów?** W [likely_dates](matchings.py#L313) liczymy udział pary w ważonych skojarzeniach danej kolejki. Przy trzech klubach i pauzie, bez zakazów i z równymi wagami, każda para ma w każdej kolejce udział 1/3. Żadna data nie przekracza progu 1/2. Po pierwszym przebiegu zapamiętujemy daty najbliższe progowi. W dwóch krótkich próbach zwiększamy wagę jednej takiej daty i zmniejszamy wagi pozostałych dat tej pary. W długiej próbie zaczynamy z równymi wagami. Dla 25 klubów ta długa próba poprzedza obie krótkie, dla mniejszych lig następuje po nich. [Porównanie kolejności prób](../reports/k4-v56.md) opisuje wyniki. Na końcu sprawdzamy inne wagi generowane ze stałym ziarnem. W każdym cyklu 50 kroków stopniowo zwiększamy wpływ nowych informacji, po czym znów dajemy większą wagę poprzedniemu stanowi. Te preferencje dotyczą wyłącznie obliczania udziałów. W modelu CP-SAT nadal dostępne są wszystkie dozwolone daty. Każdy uzyskany układ dat przechodzi kontrolę pokrycia, przydział gospodarzy i walidację pełnego planu. Jeśli ta droga zawiedzie i pozostał czas, [restricted_schedule](matchings.py#L259) uruchamia model CP-SAT. [search_dates](matchings.py#L201) może uruchomić dwie strategie na kopiach tego samego modelu. Po uzyskaniu odpowiedzi zatrzymuje drugą próbę. [Porównanie strategii](../reports/k4-v51.md) obejmuje również przypadki bez rozwiązania w limicie czasu. [Raport K4](../reports/k4-v48.md) zawiera wyniki porównania i nieudane próby.
 
+## Jak przebiega poprawianie planu?
+
+Załóżmy, że w K3 gra 8 klubów bez rewanżów. Dolna granica to 6 przerw, a pierwszy plan ma 12. Jeśli role nie wymuszają dodatkowych przerw, [try_break_limits](quality.py#L226) pyta kolejno o plan z najwyżej 6, 8 i 10 przerwami. Na każdej granicy kolejek liczba klubów grających drugi raz u siebie jest równa liczbie grających drugi raz na wyjeździe. Dlatego możemy pominąć nieparzyste sumy.
+
+- Jeśli CP-SAT wykluczy 6 przerw i znajdzie plan z 8, znamy optimum.
+- Jeśli dla 6 zwróci `UNKNOWN`, [retry_break_limit](quality.py#L253) próbuje zmienić kolejność klubów. Gdy nadal nie ma rozstrzygnięcia, znalezienie 8 przerw poprawia wynik, ale pozostawia otwartą możliwość uzyskania 6.
+- Jeśli został czas i nadal można obniżyć koszt, [minimize_loss](quality.py#L265) dodaje do pełnego modelu warunek wyniku ściśle lepszego od zapisanego. Przy każdym nowym rozwiązaniu [consider](quality.py#L30) sprawdza jego koszt i poprawność.
+
+W [pomiarze v56](../reports/timing-v56.csv) dla K3_01 koszt spadł z 22 do 18, a dla K3_02 pozostał na 90. Czas po pierwszym zapisie nie przesądza o poprawie. K4 może skończyć po znalezieniu poprawnych dat i ról. K23 ma osobny cel, którym jest zachowanie jak największej liczby spotkań z poprzedniego terminarza.
+
 ## Kiedy można skończyć optymalizację K3?
 
 Dla ligi parzystej bez pauz [bounds.py](bounds.py) oblicza dolną granicę liczby przerw. Jeżeli sprawdzony plan osiąga tę wartość, dalsze szukanie mniejszej liczby przerw jest zbędne.

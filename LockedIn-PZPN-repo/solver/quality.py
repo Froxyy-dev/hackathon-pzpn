@@ -193,6 +193,7 @@ class Quality:
         return orient_dates(self.x.d, games, until, minimize_breaks=True)
 
     def improve(self, end):
+        """Sprawdź dolną granicę, spróbuj prostszych modeli, potem pełnego celu."""
         if self.best[0] == 0 or monotonic() >= end:
             return
         if not self.prepared:
@@ -215,43 +216,55 @@ class Quality:
         if self.best[0] == 0 or monotonic() >= end:
             return
         if self.minimize and x.n % 2 == 0:
-            # Na granicy dwóch kolejek jest tyle samo HH co AA, więc suma
-            # przerw całego sezonu jest parzysta. Zwiększamy limit o dwa.
-            budget = end-monotonic()
-            probe_end = monotonic() + 0.6*budget
-            step = min(4.0 if x.n >= 12 else 0.65, 0.115*budget)
-            # W dużych ligach samo uproszczenie modelu potrafi zużyć
-            # większość krótkiej próby, zanim zacznie się przeszukiwanie.
-            if "K3" in x.scored:
-                step = 0.26 * budget
-            complete = True
-            for slack in range(floor, floor + 14, 2):
-                if monotonic() >= probe_end or slack >= self.best[0]:
-                    break
-                st = self.target(min(probe_end, monotonic()+step), slack=slack)
-                if st == cp.UNKNOWN and "K3" in x.scored:
-                    teams = x.names.copy()
-                    Random(42).shuffle(teams)
-                    for order in (teams, x.names[::-1]):
-                        if probe_end - monotonic() < 1:
-                            break
-                        st = self.retry_order(min(probe_end, monotonic() + 2.9), slack, order)
-                        if st != cp.UNKNOWN:
-                            break
-                if st in SUCCESS:
-                    # Poniżej najmniejszej kary warto najpierw spełnić
-                    # wszystkie warunki binarne. Dalsze próby nic nie dadzą.
-                    missed = min(self.bonus.values(), default=float("inf")) * self.scale
-                    if complete and self.best[0] <= missed:
-                        return
-                    break
-                if st != cp.INFEASIBLE:
-                    complete = False
+            if self.try_break_limits(floor, end):
+                return
         else:
-            self.target(min(end, monotonic()+0.30*(end-monotonic())))
-        if self.best[0] == 0 or monotonic() >= end:
-            return
+            self.target(min(end, monotonic() + 0.30 * (end - monotonic())))
+        if self.best[0] > 0 and monotonic() < end:
+            self.minimize_loss(floor, end)
 
+    def try_break_limits(self, floor, end):
+        """Zwróć True, gdy dalsza optymalizacja nie może obniżyć kosztu."""
+        budget = end - monotonic()
+        probe_end = monotonic() + 0.6 * budget
+        step = min(4.0 if self.x.n >= 12 else 0.65, 0.115 * budget)
+        # W K3 samo uproszczenie modelu potrafi zużyć większość krótkiej próby.
+        if "K3" in self.x.scored:
+            step = 0.26 * budget
+
+        # Na każdej granicy kolejek liczby HH i AA są równe.
+        # Sprawdzamy zatem wyłącznie parzyste nadwyżki ponad minimum.
+        lower_limits_excluded = True
+        for slack in range(floor, floor + 14, 2):
+            if monotonic() >= probe_end or slack >= self.best[0]:
+                break
+            status = self.target(min(probe_end, monotonic() + step), slack=slack)
+            if status == cp.UNKNOWN and "K3" in self.x.scored:
+                status = self.retry_break_limit(slack, probe_end)
+            if status in SUCCESS:
+                # target wymaga wszystkich premii. Rezygnacja z jednej
+                # kosztuje co najmniej tyle, ile najtańsza z nich.
+                cheapest_penalty = min(self.bonus.values(), default=float("inf")) * self.scale
+                return lower_limits_excluded and self.best[0] <= cheapest_penalty
+            if status != cp.INFEASIBLE:
+                lower_limits_excluded = False
+        return False
+
+    def retry_break_limit(self, slack, until):
+        """Powtórz nierozstrzygniętą próbę K3 z inną kolejnością klubów."""
+        teams = self.x.names.copy()
+        Random(42).shuffle(teams)
+        for order in (teams, self.x.names[::-1]):
+            if until - monotonic() < 1:
+                break
+            status = self.retry_order(min(until, monotonic() + 2.9), slack, order)
+            if status != cp.UNKNOWN:
+                return status
+        return cp.UNKNOWN
+
+    def minimize_loss(self, floor, end):
+        """Pozostały czas przeznacz na szukanie planów tańszych od zapisanego."""
+        x = self.x
         m = x.model
         m.add(self.loss < self.best[0])
         m.minimize(self.loss)

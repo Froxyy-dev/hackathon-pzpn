@@ -317,17 +317,24 @@ def likely_dates(n, pairs, layers, until):
     size = n * len(pairs)
     rng = np.random.default_rng(42)
     start = monotonic()
-    restart_until = start + min(1.8, 0.16 * (until-start))
+    # W największej lidze jedna iteracja jest droższa. Dajemy próbie
+    # z cyklicznym tłumieniem czas, zanim wyróżnimy konkretne daty.
+    if n >= 25:
+        restart_until = start + min(9.0, 0.80 * (until-start))
+        long_steps = 450
+        attempts = ["initial", "cyclic", "preferred", "preferred"]
+    else:
+        restart_until = start + min(1.8, 0.16 * (until-start))
+        long_steps = 250
+        attempts = ["initial", "preferred", "preferred", "cyclic"]
+
     choices = iter(())
-    for attempt in range(9):
-        if attempt and monotonic() >= restart_until:
+    for attempt in attempts + ["random"] * 5:
+        if attempt != "initial" and monotonic() >= restart_until:
             return None
-        # Najpierw równe wagi, potem dwie próby z wyróżnioną datą.
-        # Dłuższe przebiegi zaczynamy raz od równych wag, a następnie
-        # od różnych rozkładów generowanych w powtarzalnej kolejności.
-        short = attempt < 3
-        preferred = next(choices, None) if attempt in (1, 2) else None
-        weights = np.ones(size) if attempt <= 3 else np.exp(rng.normal(0, 1.25, size))
+        short = attempt in ("initial", "preferred")
+        preferred = next(choices, None) if attempt == "preferred" else None
+        weights = np.exp(rng.normal(0, 1.25, size)) if attempt == "random" else np.ones(size)
         if preferred is not None:
             # Kolejne bloki wag odpowiadają kolejnym kolejkom.
             # Zmniejsz wagę innych terminów tej samej pary.
@@ -335,9 +342,9 @@ def likely_dates(n, pairs, layers, until):
             weights[pair::len(pairs)] = 1e-8
             weights[preferred] = 1e8
 
-        for step in range(80 if short else 250):
+        for step in range(80 if short else long_steps):
             # Pierwsze 60 iteracji dostaje czas nawet w dużej lidze.
-            deadline = until if attempt == 0 and step < 60 else restart_until
+            deadline = until if attempt == "initial" and step < 60 else restart_until
             if monotonic() >= deadline:
                 return None
             q = matching_marginals(n, layers, weights).reshape(n, -1)
@@ -362,7 +369,7 @@ def likely_dates(n, pairs, layers, until):
             if preferred is not None:
                 weights[preferred] *= 1e6
             np.clip(weights, 1e-10, 1e10, out=weights)
-        if attempt == 0:
+        if attempt == "initial":
             # Najpierw rozstrzygaj wybory najbliższe progowi 1/2.
             choices = iter(np.argsort(np.abs(q.ravel() - 0.5)))
     return None

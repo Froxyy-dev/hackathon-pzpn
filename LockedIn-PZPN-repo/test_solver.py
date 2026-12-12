@@ -278,6 +278,48 @@ class SolverTests(unittest.TestCase):
             self.assertTrue(np.all(np.delete(weights[:, pair], t) < 1))
             self.assertTrue(np.all(np.delete(weights, pair, axis=1) == 1))
 
+    def test_large_league_runs_cyclic_weights_before_fixing_dates(self):
+        from unittest.mock import patch
+        import numpy as np
+        from solver.matchings import likely_dates
+
+        # Nierozstrzygnięte wagi. Pierwszą próbę wyróżniającą datę
+        # rozpoznajemy po skoku wagi, po czym kończymy obserwację.
+        pairs = [(0, 1), (2, 3)]
+        calls = 0
+
+        def observe(n, layers, weights):
+            nonlocal calls
+            calls += 1
+            q = np.full((n, len(pairs)), 1/n)
+            if weights.max() > 1e5:
+                q[0] = 1
+            return q.ravel()
+
+        with patch("solver.matchings.matching_marginals", observe), \
+             patch("solver.matchings.monotonic", return_value=0):
+            self.assertEqual(likely_dates(25, pairs, None, 10), [0, 0])
+        self.assertEqual(calls, 80 + 450 + 1)
+
+    def test_large_league_leaves_time_for_date_search(self):
+        from unittest.mock import patch
+        import numpy as np
+        from solver.matchings import likely_dates
+
+        # Zegar odmierza 0,01 s za każde przeliczenie udziałów.
+        for seconds, expected in [(5, 400), (15, 900)]:
+            calls = 0
+
+            def observe(n, layers, weights):
+                nonlocal calls
+                calls += 1
+                return np.full(n, 1/n)
+
+            with patch("solver.matchings.matching_marginals", observe), \
+                 patch("solver.matchings.monotonic", side_effect=lambda: calls/100):
+                self.assertIsNone(likely_dates(25, [(0, 1)], None, seconds))
+            self.assertEqual(calls, expected)
+
     def test_weighted_dates_solve_a_stalled_round_assignment(self):
         from unittest.mock import patch
         from solver.matchings import restricted_schedule

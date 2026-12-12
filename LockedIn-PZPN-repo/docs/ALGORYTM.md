@@ -172,9 +172,11 @@ Po ustaleniu dat wybieramy gospodarzy i walidujemy cały sezon. Wcześniejsza pr
 
 ## K4 przy kilku dozwolonych terminach na parę
 
-Przy budowaniu list terminów [restrict_stadium_dates](../solver/matchings.py#L371) łączy ograniczenia z obu rund. Jeżeli w kolejce 1 klub A musi grać u siebie, a B nie może grać u siebie w lustrzanym rewanżu, A i B nie mogą się wtedy spotkać. Oba kluby musiałyby być gospodarzami jesienią. A nie może też pauzować. B może pauzować, bo zakaz gry u siebie nie wymaga rozegrania meczu.
+Przy budowaniu list terminów [restrict_stadium_dates](../solver/matchings.py#L378) łączy ograniczenia z obu rund. Jeżeli w kolejce 1 klub A musi grać u siebie, a B nie może grać u siebie w lustrzanym rewanżu, A i B nie mogą się wtedy spotkać. Oba kluby musiałyby być gospodarzami jesienią. A nie może też pauzować. B może pauzować, bo zakaz gry u siebie nie wymaga rozegrania meczu.
 
 Po tych wykluczeniach liczymy średnią liczbę dostępnych terminów na parę, pomijając pauzy. Przy średniej do pięciu sprawdzamy skojarzenia. Gdy obowiązują tylko wymagania i zakazy gry u siebie, transmisje lub zakazy terminów spotkań, przeznaczamy na tę metodę do 78% pozostałego czasu. Dodatkowe reguły bezpieczeństwa albo odstępu między meczami wymagają zachowania większej części czasu na pełny model. Wtedy próba dostaje do 30% czasu i najwyżej dwie sekundy.
+
+W [likely_dates](../solver/matchings.py#L313) zaczynamy od 80 kroków z równymi wagami początkowymi. W lidze z 25 klubami następną próbą jest do 450 kroków z cyklicznie zmienianym tłumieniem. Dopiero potem wyróżniamy pojedyncze daty. Na wszystkie próby z wagami przeznaczamy do 80% czasu pozostałego po budowie grafu skojarzeń, najwyżej 9 s. W mniejszych ligach próby z wyróżnionymi datami są wcześniej, długie przebiegi mają do 250 kroków, a budżet wynosi 16% i najwyżej 1,8 s. W obu wariantach pierwsze 60 kroków może korzystać z całego czasu metody skojarzeń. Pozostały czas wykorzystuje CP-SAT.
 
 W [matching_support](../solver/matchings.py#L93) liczba ścieżek z korzenia do liścia daje liczbę skojarzeń danej kolejki. Każdy licznik wystąpień meczu lub dwóch meczów jest co najwyżej tak duży. Możemy więc zapisać wiele liczników w jednej liczbie całkowitej, rezerwując dla każdego tyle bitów, ile potrzeba do zapisania największej liczby skojarzeń. [Przykład i pomiary](../reports/k4-v55.md) pokazują, dlaczego operacje na całych wierszach zachowują dokładne wyniki.
 

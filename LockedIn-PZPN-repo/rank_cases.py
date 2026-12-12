@@ -256,28 +256,40 @@ def scan(args, pool, old):
             jobs.append(job)
         except invalid as exc:
             reject(path, exc)
-    # Odtwórz poprzednie pomiary przed uruchomieniem nowych, potem publikuj po każdej parze.
-    def priority(job):
-        path, _, _, _, _, cached = job
-        return 0 if cached else 2 if path.name in rows else 1
+    # W pełnym pomiarze wybieraj trudne rodziny na podstawie przesiewu.
+    # Używaj tej informacji wyłącznie do kolejności, nigdy do punktacji.
+    screen = OUT / "ranking.json"
+    order = prior
+    if args.full and screen.exists():
+        order = {row["id"]: row for row in json.loads(screen.read_bytes())}
 
-    # Przy długim odświeżaniu wersji pozwól świeżym przypadkom wejść
-    # do kolejki. Zapisane wcześniej pomiary zostają w rankingu.
+    def priority(job):
+        path, row, _, _, _, cached = job
+        previous = order.get(path.name, {})
+        rank = previous.get("diverse_rank", math.inf)
+        if previous.get("input_sha256") != row["input_sha256"]:
+            rank = math.inf
+        return (0 if cached else 1 if path.name not in rows else 2, rank)
+
     watched = getattr(args, "watch", False)
     known = set(paths)
-    refreshed = 0
     for job in sorted(jobs, key=priority):
-        if watched and not job[-1] and job[0].name in rows:
-            if refreshed and any(p not in known and p.is_dir()
-                                 for p in (OUT / "candidates").glob("*/*")):
-                break
-            refreshed += 1
         if not job[-1]:
             publish()
         try:
             rows[job[0].name] = benchmark(job, codes, args, pool, runs)
         except invalid as exc:
             reject(job[0], exc)
+        if watched and not job[-1]:
+            # Wszystkie wyniki z pamięci są już odtworzone. Po zmianie
+            # solvera zakończ bieżącą parę i pobierz kod do kolejnej serii.
+            if sources(False)[0] != codes[1][0]:
+                for item in rows.values():
+                    item["refresh_pending"] = True
+                break
+            if any(p not in known and p.is_dir()
+                   for p in (OUT / "candidates").glob("*/*")):
+                break
     publish()
     return len(rows), len(errors), target.stat().st_mtime_ns
 

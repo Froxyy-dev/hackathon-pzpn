@@ -94,6 +94,12 @@ def prepare(row, conflicts=False):
     return data, exp
 
 
+def current_rows(rows, digest):
+    """Przepuść wyłącznie ukończone pomiary tego wariantu solvera i walidatora."""
+    return [row for row in rows if not row.get("refresh_pending")
+            and row.get("current", {}).get("code_sha256") == digest]
+
+
 def eligible(rows, conflicts=False):
     seen = set()
     for row in rows:
@@ -184,8 +190,14 @@ def main():
     parser.add_argument("--diverse", action="store_true")
     parser.add_argument("--full",action="store_true")
     parser.add_argument("--conflicts", action="store_true",help="dopuść dowiedzione sprzeczności K4")
+    parser.add_argument("--current", action="store_true",
+                        help="tylko wyniki bieżącego solver.py i check.py")
     args = parser.parse_args()
     rows = json.loads((OUT/("ranking.full.json" if args.full else "ranking.json")).read_text())
+    if args.current:
+        from rank_cases import sources
+        digest = sources(False)[0]
+        rows = current_rows(rows, digest)
     cases = list(eligible(rows,args.conflicts))
     if args.diverse:
         cases = diversify(cases)
@@ -193,6 +205,8 @@ def main():
     if not 1 <= count <= len(cases) or args.start < 1:
         parser.error(f"dostępne {len(cases)}, liczba i numer początkowy muszą być dodatnie")
     name = ("full-" if args.full else "") + ("mix" if args.diverse else "top")
+    if args.current:
+        name += "-" + digest[:12]
     if args.conflicts:
         name += "-conflicts"
     export(cases[:count],name+("-all" if args.count is None else f"-{count}"),args.start)

@@ -34,3 +34,7 @@ python watch_cases.py
 ```
 
 Generator przekazuje przypadki po błędzie, po oczekiwaniu co najmniej 1,5 s na pierwszy plan, przy stracie względem konstrukcji lub poprawie o co najmniej 10 zmian. Inne generatory mogą wywołać `feed_cases.enqueue` ze sprawdzonym terminarzem. Ranking odczytuje nowe katalogi co 5 sekund po zakończeniu bieżącego skanu. Eksporter odświeża top-all, top-5 i mix-5 co 20 sekund po zmianie pomiarów. Procesy obserwujące działają do zatrzymania. Żaden skrypt nie wysyła testów.
+
+## Eksport po zmianie solvera
+
+Polecenie `python pack_cases.py --full --current --diverse --count 5` wybiera wyłącznie pełne pomiary bieżącego kodu solver.py i check.py bez oczekującego odświeżenia. Nazwa pliku zawiera pierwsze 12 znaków skrótu kodu. Przy aktywnym `python rank_cases.py --full --watch` i `python watch_cases.py` powstają automatycznie zestaw wszystkich takich przypadków i różnorodny zestaw pięciu, kiedy jest ich wystarczająco dużo. Kalibracja B i T nadal korzysta z całej historii. Dokładnie wybrane archiwum można porównać poleceniem `python verify_pack.py ścieżka.zip > porownanie.csv`.

@@ -82,6 +82,32 @@ class RankingTest(unittest.TestCase):
             self.assertFalse(rows[0].get("refresh_pending"))
             self.assertTrue(rows[1]["refresh_pending"])
 
+    def test_full_scan_respects_screen_and_reloads_after_version_change(self):
+        with TemporaryDirectory() as temp:
+            root = Path(temp)
+            out = root / "out/challenge"
+            folders = out / "candidates/test"
+            for name in ("a", "b", "c"):
+                (folders/name).mkdir(parents=True)
+            rank.save(out/"ranking.json", [
+                dict(id="a", input_sha256="changed", diverse_rank=1),
+                dict(id="b", input_sha256="hash", diverse_rank=3),
+                dict(id="c", input_sha256="hash", diverse_rank=2)])
+            codes = iter([("v1", {}), ("v2", {})])
+            def candidate(path):
+                return dict(id=path.name, input_sha256="hash", card_limit_s=20), {}, b""
+            def benchmark(job, codes, *unused):
+                return dict(id=job[0].name, family="test", score=1,
+                            current=dict(code_sha256=codes[1][0]))
+            with patch.multiple(rank, ROOT=root, OUT=out, CACHE=root/"cache",
+                                sources=lambda old: next(codes), candidate=candidate,
+                                benchmark=benchmark):
+                rank.scan(SimpleNamespace(full=True, watch=True), None, ("old", {}))
+            row, = json.loads((out/"ranking.full.json").read_text())
+            self.assertEqual(row["id"], "c")
+            self.assertTrue(row["refresh_pending"])
+            self.assertEqual(row["current"]["code_sha256"], "v1")
+
     def test_cached_scan(self):
         with TemporaryDirectory() as temp:
             root = Path(temp)

@@ -42,6 +42,12 @@ class PackageTest(unittest.TestCase):
             self.assertIn(pack.PREFIX+"K4/K4_03.expected.json", z.namelist())
             self.assertNotIn("evidence",json.loads(z.read(pack.PREFIX+"K4/K4_03.input.json")))
 
+    def test_filter_solver_digest_even_before_next_watch_scan(self):
+        current = dict(current=dict(code_sha256="new"))
+        rows = [current, dict(current, refresh_pending=True), {},
+                dict(current=dict(code_sha256="old"))]
+        self.assertEqual(pack.current_rows(rows, "new"), [current])
+
     def test_stale(self):
         (self.folder/"input.json").write_text("{}")
         with self.assertRaisesRegex(ValueError,"ranking"):

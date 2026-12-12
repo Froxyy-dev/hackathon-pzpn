@@ -7,7 +7,7 @@ from ortools.sat.python import cp_model as cp
 
 from check import validate
 
-from .bounds import break_lower_bound
+from .bounds import break_lower_bound, fixed_phases, forced_breaks
 from .model import SUCCESS, Season, engine
 from .orientation import orient_dates
 
@@ -174,38 +174,10 @@ class Quality:
         return status
 
     def fixed_phases(self):
-        """Znane fazy klubów po sprowadzeniu rewanżów do jesieni."""
-        x = self.x
-        phases = [{} for _ in x.names]
-
-        def record(team, number, home):
-            leg, t = divmod(number - 1, x.r)
-            phases[x.idx[team]][t] = (int(home) + t + leg) % 2
-
-        for pick in x.d.get("tv_picks", []):
-            if pick.get("home") is not None:
-                for team in pick["teams"]:
-                    record(team, pick["round"], team == pick["home"])
-        for field in ("home_required", "home_forbidden"):
-            for rule in x.d.get(field, []):
-                for number in rule["rounds"]:
-                    record(rule["team"], number, field == "home_required")
-
-        # W terminie transmisji faza gościa jest przeciwna do fazy
-        # gospodarza, nawet gdy TV ustala wyłącznie parę.
-        for pick in x.d.get("tv_picks", []):
-            i, j = map(x.idx.get, pick["teams"])
-            t = (pick["round"] - 1) % x.r
-            if t in phases[i]:
-                phases[j].setdefault(t, 1-phases[i][t])
-            if t in phases[j]:
-                phases[i].setdefault(t, 1-phases[j][t])
-        return [sorted(roles.items()) for roles in phases]
+        return fixed_phases(self.x.d)
 
     def forced_breaks(self):
-        """Każda zmiana fazy między ustalonymi rolami wymusza przerwę."""
-        return [sum(a[1] != b[1] for a, b in zip(row, row[1:]))
-                for row in self.fixed_phases()]
+        return forced_breaks(self.fixed_phases())
 
     def minimum_slack(self):
         """Nadwyżka wymuszona przez role względem granicy ligi parzystej."""

@@ -48,8 +48,7 @@ def balanced_breaks(phases, rounds):
 
 def break_lower_bound(phases, rounds, legs):
     """Połącz bilans kolejek z ograniczeniami par i kosztem rewanżów."""
-    forced = [sum(a != b for (_, a), (_, b) in zip(row, row[1:]))
-              for row in phases]
+    forced = forced_breaks(phases)
     # Dwa kluby stale w tej samej fazie nie mogłyby ze sobą zagrać.
     # Klub bez znanej roli może wybrać dowolną z dwóch faz.
     constant = {row[0][1] for row, k in zip(phases, forced) if row and k == 0}
@@ -66,3 +65,41 @@ def break_lower_bound(phases, rounds, legs):
         total = 2 * autumn + max(0, odd - (autumn - base))
     # Na każdej granicy kolejek liczby HH i AA są równe.
     return total + total % 2
+
+
+def fixed_phases(data):
+    """Znane fazy klubów po sprowadzeniu rewanżów do jesieni."""
+    teams = data["teams"]
+    idx = {team: i for i, team in enumerate(teams)}
+    rounds = len(teams) - 1 + len(teams) % 2
+    phases = [{} for _ in teams]
+
+    def record(team, number, home):
+        leg, t = divmod(number - 1, rounds)
+        phases[idx[team]][t] = (int(home) + t + leg) % 2
+
+    for pick in data.get("tv_picks", []):
+        if pick.get("home") is not None:
+            for team in pick["teams"]:
+                record(team, pick["round"], team == pick["home"])
+    for field in ("home_required", "home_forbidden"):
+        for rule in data.get(field, []):
+            for number in rule["rounds"]:
+                record(rule["team"], number, field == "home_required")
+
+    # W terminie transmisji faza gościa jest przeciwna do fazy
+    # gospodarza, nawet gdy TV ustala wyłącznie parę.
+    for pick in data.get("tv_picks", []):
+        i, j = map(idx.get, pick["teams"])
+        t = (pick["round"] - 1) % rounds
+        if t in phases[i]:
+            phases[j].setdefault(t, 1-phases[i][t])
+        if t in phases[j]:
+            phases[i].setdefault(t, 1-phases[j][t])
+    return [sorted(roles.items()) for roles in phases]
+
+
+def forced_breaks(phases):
+    """Każda zmiana fazy między ustalonymi rolami wymusza przerwę."""
+    return [sum(a != b for (_, a), (_, b) in zip(row, row[1:]))
+            for row in phases]

@@ -6,6 +6,7 @@ from ortools.sat.python import cp_model as cp
 
 from check import validate
 
+from .bounds import fixed_phases, forced_breaks
 from .circle import permuted_circle, rotation, sparse_circle
 from .conflicts import bye_conflict, group_conflict, opponent_conflict, overfull_conflict
 from .groups import group_from_roles, split_schedule
@@ -48,6 +49,17 @@ def schedule_season(data, end, seconds, publish):
     blocks = []
     initial = None
     strategy = None
+
+    # K5 i L5 oceniają przerwy. W lidze parzystej koło osiąga
+    # minimum, ale nie gwarantuje dodatkowych premii K6–K8.
+    objectives = set(scored or [])
+    only_breaks = (not objectives.isdisjoint({"K5", "L5"})
+                   and objectives.isdisjoint({"K6", "K7", "K8"}))
+    if not odd and only_breaks and can_rotate_even(data):
+        games = try_rotation(data, min(end, monotonic() + min(0.6, 0.1 * seconds)))
+        if games:
+            publish_schedule(data, games, publish)
+            return
 
     if scored == ["K3"] or (scored == ["K4"] and odd):
         conflict = structural_conflict(data, blocks)
@@ -92,6 +104,26 @@ def structural_conflict(data, blocks):
     return opponent_conflict(data) or overfull_conflict(data, blocks)
 
 
+def can_rotate_even(data):
+    """Przy rewanżach na styku rund może wystąpić seria trzech ról."""
+    longest_run = 3 if data.get("legs", 1) == 2 else 2
+    return data.get("max_streak", 3) >= longest_run
+
+
+def try_rotation(data, until):
+    """Drugi wariant odwraca role meczów klubu na nieruchomej pozycji."""
+    if monotonic() >= until:
+        return None
+    even = len(data["teams"]) % 2 == 0
+    # W kole każda drużyna ma jesienią najwyżej jedną przerwę.
+    if even and any(k > 1 for k in forced_breaks(fixed_phases(data))):
+        return None
+    games = rotation(data, until, 0)
+    if not games and even and monotonic() < until:
+        games = rotation(data, until, 1)
+    return games
+
+
 def construct_schedule(data, blocks, end, seconds):
     """Zwróć pierwszy plan i nazwę konstrukcji. Brak planu uruchamia pełny model."""
     n = len(data["teams"])
@@ -99,7 +131,7 @@ def construct_schedule(data, blocks, end, seconds):
     mirrored = data.get("legs", 1) == 2
     large_k3 = data.get("scored") == ["K3"] and n >= 16 and n % 2 == 0
     odd_k4 = data.get("scored") == ["K4"] and n % 2 == 1
-    even_rotation = large_k3 and streak >= (3 if mirrored else 2)
+    even_rotation = large_k3 and can_rotate_even(data)
     odd_rotation = odd_k4 and streak >= (2 if mirrored else 1)
 
     if odd_k4 and data.get("forbidden_match") and end - monotonic() > 0.3:
@@ -124,9 +156,7 @@ def construct_schedule(data, blocks, end, seconds):
 
     if even_rotation or odd_rotation:
         until = monotonic() + min(seconds * 0.12, 1.5)
-        games = rotation(data, until, 0)
-        if even_rotation and not games and monotonic() < until:
-            games = rotation(data, until, 1)
+        games = try_rotation(data, until)
         if games:
             return games, "rotation"
 

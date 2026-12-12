@@ -626,6 +626,37 @@ class SolverTests(unittest.TestCase):
         games = self.feasible(data, seconds=5)
         self.assertEqual(validate(data, games)["breaks"], 66)
 
+    def test_league_rotation_hits_minimum_without_building_full_model(self):
+        from unittest.mock import patch
+
+        for legs, category in [(1, "K5"), (2, "L5")]:
+            data = case(scored=[category], legs=legs)
+            saved = []
+            with patch("solver.planning.Season", side_effect=AssertionError):
+                answer = solve(data, seconds=4, on_result=saved.append)
+            self.assertEqual(saved, [answer])
+            self.assertEqual(validate(data, answer["matches"])["breaks"],
+                             (len(data["teams"])-2) * (1 if legs == 1 else 3))
+
+    def test_rotation_skips_two_forced_breaks_but_full_model_can_solve(self):
+        from unittest.mock import patch
+
+        data = case(scored=["K5"], home_required=[
+            dict(id="h", team="A", rounds=[1, 2, 4, 5])])
+        with patch("solver.planning.rotation", side_effect=AssertionError):
+            self.feasible(data, seconds=2)
+
+    def test_rotation_preserves_search_for_bonuses_and_short_streaks(self):
+        from unittest.mock import patch
+
+        for options in [dict(scored=["K5", "K6"]),
+                        dict(scored=["L5"], legs=2, max_streak=2)]:
+            with self.subTest(options=options), \
+                    patch("solver.planning.try_rotation", side_effect=AssertionError), \
+                    patch("solver.planning.hard_search", return_value=None) as fallback:
+                solve(case(**options), seconds=1)
+                fallback.assert_called_once()
+
     def test_failed_rotation_falls_back_to_full_model(self):
         from unittest.mock import patch
 

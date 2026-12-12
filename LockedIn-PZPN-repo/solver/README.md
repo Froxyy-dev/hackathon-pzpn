@@ -12,8 +12,9 @@ answer = solve(data, seconds=5)
 
 | Zadanie | Kolejność czytania |
 |---|---|
-| Nowy sezon | [schedule_season](planning.py#L44) wybiera konstrukcję. Jeśli trzeba, [Season](model.py#L10) buduje pełny model, a [hard_search](model.py#L142) rozstrzyga wykonalność. |
-| K3, minimalizacja przerw | [solve_k3](planning.py#L170) przydziela czas na pierwszy plan. [Quality](quality.py) narzuca limity przerw, zapamiętuje najlepszy plan i szuka poprawy. |
+| Nowy sezon | [schedule_season](planning.py#L45) wybiera konstrukcję. Jeśli trzeba, [Season](model.py#L10) buduje pełny model, a [hard_search](model.py#L142) rozstrzyga wykonalność. |
+| K3, minimalizacja przerw | [solve_k3](planning.py#L200) przydziela czas na pierwszy plan. [Quality](quality.py) narzuca limity przerw, zapamiętuje najlepszy plan i szuka poprawy. |
+| K5 i L5, przerwy w lidze parzystej | [try_rotation](planning.py#L113) sprawdza wzorzec z minimalną liczbą przerw, gdy nie ma premii K6–K8. [Porównanie wersji](../reports/league-v47.md) pokazuje wpływ na wyniki. |
 | K4, liga z pauzami | [conflicts.py](conflicts.py) sprawdza warunki konieczne. [matchings.py](matchings.py) uzgadnia terminy spotkań przy małej liczbie dostępnych dat. |
 | K23, zmiana w trakcie sezonu | [repair](repairs.py#L272) zachowuje rozegrane mecze. [trades.py](trades.py) wyklucza niedopuszczalne daty i szuka zamian wśród przyszłych kolejek. |
 
@@ -45,7 +46,7 @@ Niepowodzenie pojedynczej konstrukcji pozwala wypróbować kolejną. Status `INF
 
 ## Dwa przykłady decyzji solvera
 
-**K3. Co jeśli klub musi grać dwa razy z rzędu u siebie?** W [bounded_start](quality.py#L400) każda flaga przerwy oznacza dwie kolejne takie same role. Dla pary meczów domowych flaga musi wynosić 1. Gdy układ ról wymusza co najmniej dwie przerwy w którymś klubie i transmisje ustalają mniej niż połowę par, przed pierwszym zapisem możemy poprosić CP-SAT, aby dla kolejnych flag próbował najpierw 0. Solver może się cofnąć i wybrać 1. Po przekroczeniu czasu próby kolejne podejście używa domyślnej kolejności. W krótkim trybie od razu używamy domyślnej kolejności.
+**K3. Co jeśli klub musi grać dwa razy z rzędu u siebie?** W [bounded_start](quality.py#L372) każda flaga przerwy oznacza dwie kolejne takie same role. Dla pary meczów domowych flaga musi wynosić 1. Gdy układ ról wymusza co najmniej dwie przerwy w którymś klubie i transmisje ustalają mniej niż połowę par, przed pierwszym zapisem możemy poprosić CP-SAT, aby dla kolejnych flag próbował najpierw 0. Solver może się cofnąć i wybrać 1. Po przekroczeniu czasu próby kolejne podejście używa domyślnej kolejności. W krótkim trybie od razu używamy domyślnej kolejności.
 
 **K4. Co jeśli każda para ma kilka równie dobrych terminów?** W [likely_dates](matchings.py#L221) liczymy udział pary w ważonych skojarzeniach danej kolejki. Przy trzech klubach i pauzie, bez zakazów i z równymi wagami, każda para ma w każdej kolejce udział 1/3. Żadna data nie przekracza progu 1/2. Zaczynamy od dat najbliższych progowi. W dwóch kolejnych próbach zwiększamy wagę jednej wybranej daty i zmniejszamy wagi pozostałych dat tej pary. Co trzecią próbę zmieniamy wagi wszystkich par, używając stałego ziarna. Te preferencje dotyczą wyłącznie obliczania udziałów. W modelu CP-SAT nadal dostępne są wszystkie dozwolone daty. Każdy uzyskany układ dat przechodzi kontrolę pokrycia, przydział gospodarzy i walidację pełnego planu. Jeśli ta droga zawiedzie i pozostał czas, [restricted_schedule](matchings.py#L169) uruchamia model CP-SAT.
 

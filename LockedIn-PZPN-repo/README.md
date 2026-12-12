@@ -16,6 +16,20 @@ Na ostateczną ocenę składają się testy ukryte i do 55 pkt za aplikację, ko
 
 W etapie 2 solver minimalizuje przerwy (K3), uwzględnia pauzy (K4) i naprawia terminarz po zmianach w trakcie sezonu (K23). Zachowuje rozegrane mecze i minimalizuje liczbę par, którym zmieniono kolejkę lub gospodarza. API pokazuje najlepsze wyniki z prób. Jeden test K3 osiągnął pełną ocenę po ponowieniu. Kolejność danych może wpłynąć na jakość osiągniętą w limicie czasu.
 
+## Jak czytać kod solvera
+
+Zacznij od [`solve()`](solver.py#L49). Funkcja zwraca ostatnią zapisaną odpowiedź. Kiedy znajdzie się lepszy plan, `on_result` pozwala go od razu zapisać. Wystarczą dwa pliki wykonawcze, [solver.py](solver.py) i [check.py](check.py).
+
+| Pytanie | Gdzie zajrzeć |
+|---|---|
+| Jak para klubów dostaje termin i gospodarza? | [`Season`](solver.py#L248) buduje zmienne, [`add_inputs`](solver.py#L307) dodaje wymagania z JSON. |
+| Co dzieje się po nieudanej próbie? | [`schedule_season`](solver.py#L74) przechodzi od konstrukcji do pełnego modelu. [`hard_search`](solver.py#L380) sprawdza wykonalność i redukuje konflikt. |
+| Jak minimalizujemy serie dom–dom i wyjazd–wyjazd w K3? | [`solve_k3`](solver.py#L200) wybiera pierwszy limit przerw. [`Quality.consider`](solver.py#L448) sprawdza, czy nowy wynik jest lepszy. |
+| Jak przydzielamy pauzy w K4? | [`restricted_schedule`](solver.py#L2282) traktuje pauzę jako mecz z dodatkowym klubem. Pełny model ma osobne zmienne pauz. |
+| Jak chronimy rozegrane mecze w K23? | [`repair`](solver.py#L1954) zamraża historię i liczy zmiany w przyszłych kolejkach. |
+
+[Opis modelu z przykładem transmisji TV](docs/ALGORYTM.md) · [Weryfikacja i ograniczenia wyników](docs/TESTY.md)
+
 ## Interaktywny terminarz
 
 [Lokalne demo](http://127.0.0.1:8765/) pokazuje sezon po wycofaniu Lecha. Porównaj 13. kolejkę przed zmianami i po nich albo wybierz **Bonus**, żeby zobaczyć wszystkie osiem zmian i uzasadnienie minimum. Publikacja na GitHub Pages jest wyłączona.

@@ -1,5 +1,27 @@
 # Co zostało sprawdzone
 
+## Bieżące rozwiązanie
+
+Wersja v42 uzyskała **45/45 poprawnych odpowiedzi i 195/195 punktów** w lokalnej ocenie jawnego pakietu etapu 2. Wynik dotyczy testów automatycznych. Testy ukryte i ocena jury pozostają osobne. [Historia wersji](../reports/versions.csv) zawiera skrót pliku solvera i wynik każdego pełnego przebiegu.
+
+| Co sprawdzić | Jak odtworzyć |
+|---|---|
+| Reguły ligi, ścieżki wyszukiwania i obsługę plików | `python -m unittest -q` |
+| Pełny przebieg na jawnych danych | `python batch.py pzpn2026/tests out/public`, potem `python score_public.py pzpn2026 out/public` |
+| Pierwszy zapis K3 przy narzuconych rolach | `python verify_forced_roles.py --count 12 --seconds 8` |
+| K4 z małą liczbą możliwych terminów | `python verify_restricted_dates.py --teams 17 --width 4 --start 162000 --count 40 --seconds 4` |
+| Czy wykluczenia w naprawie K23 zachowują znany poprawny terminarz | `python verify_excluded_roles.py` |
+
+Do odtworzenia testów potrzebne są zależności projektu i lokalny pakiet organizatora z walidatorem. Instrukcja jest w [README](../README.md). Czas uruchomienia interpretera wliczamy do pomiarów programu w `batch.py`. Generatory powyżej mierzą wywołanie funkcji solvera lub sprawdzają reguły bez wyszukiwania.
+
+Przy podziale funkcji `solve` w v42 porównaliśmy zapis modeli CP-SAT z v41 przed i po `Quality.prepare`. Dla 45 jawnych wejść oraz po 12 syntetycznych z K3, K4 i K23 modele klasy `Season` były identyczne. Ten test sprawdza model bazowy i przygotowanie do optymalizacji. Kolejność uruchamiania prób i obsługę limitów sprawdzamy osobno w [testach solvera](../test_solver.py).
+
+### Co pozostaje trudne
+
+W K4 istnieją wykonalne ligi z wąskimi listami terminów, dla których solver może nie znaleźć planu w 20 s. Przykładem jest liga 17 klubów z generatora `verify_restricted_dates.py` dla ziarna 158022 i szerokości 4. W K3 i K23 poprawny plan może przekroczyć cel jakościowy. [Raport K3](../reports/k3-windows.md), [raport K4](../reports/k4-dates.md) i [raport K23](../reports/k23-streaks.md) rozdzielają pomiary pierwszego zapisu, jakości i wykonalności.
+
+## Archiwum pomiarów etapu 1
+
 [Pełny log z przygotowania repo](../reports/verification.txt) pochodzi z `python verify.py --full` w czystym środowisku Python 3.12 po instalacji z `requirements.txt`. Dla nowej serii z tego logu można ustawić `python verify_fresh.py --seed 14598144062669788043`.
 
 | Kontrola | Wynik | Interpretacja |

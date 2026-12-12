@@ -1,6 +1,33 @@
 # Model terminarza
 
-W [solver.py](../solver.py) funkcja `solve(data, seconds, on_result)` przyjmuje pojedynczą instancję. `Season` buduje model, `hard_search` sprawdza wykonalność, `Quality` poprawia wynik, a [check.py](../check.py) odtwarza terminarz i liczy naruszenia niezależnie od zmiennych CP-SAT.
+W [solver.py](../solver.py) funkcja `solve(data, seconds, on_result)` wybiera sposób pracy. Przy zmianach w trakcie sezonu wywołuje `repair`. Przy układaniu nowego sezonu wywołuje `schedule_season`. Program zaczyna od statusu `UNKNOWN`. Po znalezieniu rozwiązania sprawdza je w [check.py](../check.py) i przekazuje do zapisu.
+
+## Przykład od danych do modelu CP-SAT
+
+Załóżmy, że A i B to pierwsze dwa kluby na liście, a transmisja wymaga, żeby A przyjął B w trzeciej kolejce pierwszej rundy.
+
+```json
+{"id": "TV1", "teams": ["A", "B"], "round": 3, "home": "A"}
+```
+
+[Season.add_inputs](../solver.py#L307) zamienia nazwy na indeksy, a numer kolejki z pliku na indeks liczony od zera. Poniżej ten sam wpis po podstawieniu wartości. Każda zmienna logiczna ma wartość 0 albo 1.
+
+```python
+enabled = season.gates["TV1"]
+season.model.add(season.meet[0, 1][2] == 1).only_enforce_if(enabled)
+season.model.add(season.h[0][2] == 1).only_enforce_if(enabled)
+```
+
+Pierwszy warunek ustala termin meczu. Drugi wybiera gospodarza. Z reguł ligi wynika już, że B gra na wyjeździe, oba kluby mają zajęty termin, a w pozostałych kolejkach tej rundy para A–B nie może się powtórzyć.
+
+Oba warunki korzystają z jednego przełącznika `TV1`. Jeśli inny wpis zabrania A gry u siebie w tym samym terminie, `hard_search` może testować podzbiory reguł, wyłączając całe wymaganie telewizji jednym przełącznikiem. Reguły ligi pozostają aktywne.
+
+## Kolejność obliczeń
+
+1. **Nowy sezon.** W K3 i K4 sprawdzamy proste warunki konieczne. Przykładowo, jeśli dziesięć kolejek wymaga dziesięciu różnych pauzujących klubów, a dostępnych jest dziewięć, mamy dowód sprzeczności. Gdy takiego dowodu brak, próbujemy szybko zbudować terminarz.
+2. **Pierwszy plan.** W K3 możemy zacząć od limitów przerw wyliczonych z narzuconych ról. W K4 przy niewielu możliwych datach liczymy skojarzenia w każdej kolejce. Z tych obliczeń wynikają wykluczenia i implikacje między meczami. Szczegóły opisują [okna przerw K3](../reports/k3-windows.md) i [wybór terminów K4](../reports/k4-dates.md).
+3. **Pełny model.** Jeśli ograniczone próby nie dają planu, `hard_search` rozwiązuje model z warunkami twardymi. Po dowodzie sprzeczności szuka mniejszego zestawu kolidujących reguł. Po znalezieniu terminarza `Quality` może szukać poprawy do wyczerpania czasu.
+4. **Zmiana w trakcie sezonu.** K23 ma osobną ścieżkę. Ustalamy, których kolejek dotyczy zmiana, sprawdzamy nowe daty i gospodarzy, a następnie dopuszczamy szersze zmiany w przyszłych kolejkach. Koszt jednego meczu wynosi 1, gdy zmienił się termin, gospodarz lub obie te rzeczy. [Przykład z zamkniętym stadionem](../reports/k23-streaks.md) pokazuje, jak historia ogranicza wybór rywala.
 
 ## Od grafu do równań
 
@@ -21,7 +48,7 @@ Serię sprawdzamy przez wszystkie okna długości max_streak + 1, łącznie ze s
 
 ## Wyjaśnienie sprzeczności
 
-Każdy usuwalny wpis danych ma jeden literał aktywacyjny na ID. Testujemy wykonalność z wszystkimi ID. Tylko wynik INFEASIBLE pełnego modelu uprawnia do zgłoszenia sprzeczności. UNKNOWN pozostaje UNKNOWN. Po dowodzie ponownie sprawdzamy podzbiór zwrócony przez CP-SAT i próbujemy usuwać kolejne ID. Format ligi, lustro i limit serii zawsze pozostają aktywne. K19 wymaga podzbioru właściwego. K20 wymaga, żeby po usunięciu dowolnego jednego ID ze wskazanego konfliktu istniał terminarz. Jeśli zabraknie czasu na redukcję, pozostaje ostatni udowodniony konflikt, potencjalnie większy niż nieredukowalny.
+Każdy usuwalny wpis danych ma jeden literał aktywacyjny na ID. Testujemy wykonalność z wszystkimi ID. W tej procedurze sprzeczność wymaga wyniku INFEASIBLE pełnego modelu. W K3 i K4 dowód może też wynikać bezpośrednio z warunków koniecznych opisanych poniżej. UNKNOWN pozostaje UNKNOWN. Po dowodzie ponownie sprawdzamy podzbiór zwrócony przez CP-SAT i próbujemy usuwać kolejne ID. Format ligi, lustro i limit serii zawsze pozostają aktywne. K19 wymaga podzbioru właściwego. K20 wymaga, żeby po usunięciu dowolnego jednego ID ze wskazanego konfliktu istniał terminarz. Jeśli zabraknie czasu na redukcję, pozostaje ostatni udowodniony konflikt, potencjalnie większy niż nieredukowalny.
 
 ## Jakość
 
@@ -35,12 +62,12 @@ W końcowym etapie minimalizujemy nadwyżkę przerw oraz kary za niespełnione w
 
 ## Dlaczego nie każda porażka jest dowodem
 
-Rozważmy jeden sezon i narzucony budżet 14 przerw. Jeżeli CP-SAT wykaże, że nie da się dotrzymać budżetu, wciąż może istnieć rozwiązanie z 16 przerwami. Podobnie brak wyniku przy jednym wzorcu dom–wyjazd nie wyklucza innych wzorców. Dlatego wyszukiwanie jakości odbywa się po sprawdzeniu pełnego modelu twardego. Statusu niewykonalności z próby optymalizacji nie przekazujemy jako decyzji o całej lidze.
+Rozważmy jeden sezon i narzucony budżet 14 przerw. Jeżeli CP-SAT wykaże, że nie da się dotrzymać budżetu, wciąż może istnieć rozwiązanie z 16 przerwami. Podobnie brak wyniku przy jednym wzorcu dom–wyjazd nie wyklucza innych wzorców. Jeśli wstępna próba z limitem przerw zawiedzie, solver może poluzować limit lub przejść do pełnego modelu. Wcześniej zapisany poprawny terminarz pozostaje dostępny.
 
 | Status | Znaczenie w programie |
 |---|---|
 | `FEASIBLE` | Kontrola `validate` zaakceptowała wszystkie mecze. Jakość może być dalej poprawiana. |
-| `INFEASIBLE_PROVEN` | CP-SAT wykazał sprzeczność warunków twardych. `conflict` zawiera ostatni potwierdzony zbiór identyfikatorów. |
+| `INFEASIBLE_PROVEN` | Pełny model lub warunek konieczny wykazał sprzeczność. Przy redukcji konfliktu zapisujemy ostatni potwierdzony zbiór identyfikatorów. |
 | `INVALID_INPUT` | Przy nieparzystym N zabrakło zgody na pauzy. |
 | `UNKNOWN` | Brak rozstrzygnięcia lub nieobsługiwany tryb zmiany w trakcie sezonu. |
 
@@ -82,14 +109,14 @@ W dużej lidze program może też odblokować po jednej dodatkowej kolejce albo 
 
 ## K3 przy wielu transmisjach i przestawionych kolejkach
 
-Po nieudanej próbie z limitami przerw program może jeszcze odtworzyć układ kołowy z dat transmisji. W tej konstrukcji kolejność kolejek jest dowolna. Solver korzysta wyłącznie z danych wejściowych. Dla parzystej liczby klubów przyjmujemy $r=n-1$ i sprowadzamy rewanże do pierwszej rundy z zamianą gospodarzy.
+Przed próbami z limitami przerw program może odtworzyć układ kołowy z dat transmisji. W tej konstrukcji kolejność kolejek jest dowolna. Solver korzysta wyłącznie z danych wejściowych. Dla parzystej liczby klubów przyjmujemy $r=n-1$ i sprowadzamy rewanże do pierwszej rundy z zamianą gospodarzy.
 
 1. Wybieramy kandydata na nieruchomy klub. Pozostałe mają różne pozycje $x_i$ modulo $r$. W kolejce o środku $c$ każda para ruchomych klubów spełnia $x_i+x_j=2c$ modulo $r$. Przeciwnik nieruchomego klubu stoi na $c$.
 2. Dwie transmisje w jednej kolejce eliminują nieznany środek. Przykładowo dla par A–B i C–D dostajemy $x_A+x_B-x_C-x_D=0$ modulo $r$. Przy meczu z nieruchomym klubem wstawiamy dwukrotność pozycji przeciwnika.
 3. Ustalamy początek koła i rozwiązujemy układ eliminacją Gaussa. Dla 16 klubów pracujemy osobno modulo 3 i 5, a wyniki łączymy chińskim twierdzeniem o resztach. Gdy zostaje jedna swobodna współrzędna, normalizujemy ją do 1. Sprawdzamy różność pozycji i odtwarzamy środki kolejek. Jedną kolejkę bez transmisji można uzupełnić przez wykluczenie.
 4. Sprawdzamy odwracalne skale, przesunięcia i dwa warianty gospodarza przy nieruchomym klubie. Każdy przyjęty terminarz przechodzi pełną walidację. Z rozpatrzonych poprawnych planów zachowujemy ten z najmniejszą liczbą przerw.
 
-Metoda ma do 150 ms i do 8% pozostałego czasu. Działa tylko dla określonej rodziny terminarzy. Jeśli równań jest za mało, nie uda się przypisać ról lub skończy się czas bez wyniku, solver wraca do pełnego modelu CP-SAT. Rekonstrukcja nie służy do dowodzenia sprzeczności ani globalnej optymalności.
+W `construct_schedule` próba `permuted_circle` dostaje do 250 ms. Działa tylko dla określonej rodziny terminarzy. Jeśli równań jest za mało, nie uda się przypisać ról lub skończy się czas bez wyniku, solver wraca do pełnego modelu CP-SAT. Rekonstrukcja nie służy do dowodzenia sprzeczności ani globalnej optymalności.
 
 ## Cel pierwszego wyszukiwania przy wielu ustalonych parach
 

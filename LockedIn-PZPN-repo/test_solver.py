@@ -25,6 +25,49 @@ def tv(key, r, a, b, home=None):
 
 
 class SolverTests(unittest.TestCase):
+    def test_in_season_never_rebuilds_an_unsupported_season(self):
+        from unittest.mock import patch
+
+        data = case(mode="in_season", legs=2, previous_schedule=[{}])
+        with patch("solver.schedule_season") as build, patch("solver.repair") as repair:
+            self.assertEqual(solve(data, seconds=1), {"status": "UNKNOWN"})
+            build.assert_not_called()
+            repair.assert_not_called()
+
+    def test_failed_k3_attempt_restores_rule_switches(self):
+        from unittest.mock import patch
+
+        data = case(scored=["K3"], tv_picks=[tv("TV1", 1, "A", "B")])
+        models = []
+
+        def no_plan(season, initial, strategy, end, publish):
+            models.append(season)
+            Quality(season, publish).prepare()
+            return False
+
+        def check_fallback(season, end, publish):
+            self.assertIsNot(season, models[0])
+            self.assertEqual(list(season.gates), ["TV1"])
+            self.assertEqual(str(season.model.proto), str(Season(data).model.proto))
+
+        with patch("solver.solve_k3", side_effect=no_plan), \
+                patch("solver.hard_search", side_effect=check_fallback) as fallback:
+            self.assertEqual(solve(data, seconds=5), {"status": "UNKNOWN"})
+            fallback.assert_called_once()
+
+    def test_k4_valid_plan_is_published_before_generic_search(self):
+        from unittest.mock import patch
+        from verify_restricted_dates import restricted_dates, measure
+
+        data, games = restricted_dates(9, 203, 2)
+        saved = []
+        with patch("solver.construct_schedule", return_value=(games, "restricted_dates")), \
+                patch("solver.hard_search") as fallback:
+            result = solve(data, seconds=1, on_result=saved.append)
+            fallback.assert_not_called()
+        self.assertEqual(saved, [result])
+        self.assertEqual(result["penalties"]["breaks"], measure(data, games))
+
     def test_round_support_counts_every_matching_and_joint_occurrence(self):
         from collections import Counter
         from itertools import combinations

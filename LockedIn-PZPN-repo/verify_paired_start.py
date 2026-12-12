@@ -15,22 +15,22 @@ def check(seed, n, legs, broadcasts, reverse):
     answers = []
     quality = Quality(Season(data), answers.append)
     start = monotonic()
-    success = quality.paired_start(start+1.45)
-    relaxed = not success and quality.prepared
-    if relaxed:
-        success = quality.paired_start(monotonic()+1.25, relaxed=True)
+    attempts = [("minimum", 0, 1.45), ("quarter", n//4, 1.45), ("half", n//2, 1.25)]
+    for name, flexible, budget in attempts:
+        success = quality.paired_start(monotonic()+budget, flexible_clubs=flexible)
+        if success or not quality.prepared:
+            break
     elapsed = round(monotonic()-start, 4)
     if len(answers) != int(success):
         raise AssertionError((seed, success, len(answers)))
     if not success:
         return elapsed, None, target, "miss"
     cost = measure(data, answers[0]["matches"])
-    # Druga próba pozwala na dodatkową przerwę połowie klubów.
-    # Dla dwóch rund 0, 1 i 2 przerwy jesienią kosztują odpowiednio 0, 3 i 4.
-    upper = (3 if legs == 2 else 1)*n + (n//2 if relaxed else n//4)
+    # W lustrze druga przerwa jesienią podnosi łączny koszt z 3 do 4.
+    upper = target if not flexible else (3 if legs == 2 else 1)*n + flexible
     if not target <= cost <= upper:
         raise AssertionError((seed, target, cost, upper))
-    return elapsed, cost, target, "relaxed" if relaxed else "strict"
+    return elapsed, cost, target, name
 
 
 if __name__ == "__main__":

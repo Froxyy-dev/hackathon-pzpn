@@ -337,9 +337,10 @@ class SolverTests(unittest.TestCase):
             season.model.add(season.h[season.idx[g["home"]]][index] == 1)
         answers = []
         quality = Quality(season, answers.append)
+        self.assertFalse(quality.paired_start(monotonic()+1, flexible_clubs=0))
         self.assertFalse(quality.paired_start(monotonic()+1))
         self.assertEqual(answers, [])
-        self.assertTrue(quality.paired_start(monotonic()+1, relaxed=True))
+        self.assertTrue(quality.paired_start(monotonic()+1, flexible_clubs=quality.x.n // 2))
         self.assertEqual(validate(data, answers[0]["matches"])["breaks"], 10)
 
     def test_paired_start_handles_both_ends_and_mirror(self):
@@ -362,6 +363,32 @@ class SolverTests(unittest.TestCase):
                 cost = validate(data, answers[0]["matches"])["breaks"]
                 self.assertEqual(cost, 6 if legs == 1 else 18)
 
+    def test_exact_paired_start_attains_bound_in_both_directions(self):
+        from verify_optimal_roles import optimal, measure
+
+        for legs in (1, 2):
+            for reverse in (False, True):
+                with self.subTest(legs=legs, reverse=reverse):
+                    data, witness = optimal(16, 24, legs, 64, reverse=reverse)
+                    answers = []
+                    quality = Quality(Season(data), answers.append)
+                    self.assertTrue(quality.paired_start(monotonic()+2, flexible_clubs=0))
+                    self.assertEqual(len(answers), 1)
+                    self.assertEqual(measure(data, answers[0]["matches"]),
+                                     measure(data, witness))
+
+    def test_exact_paired_start_skips_improvement_at_the_lower_bound(self):
+        from unittest.mock import patch
+        from solver.planning import solve_k3
+        from verify_optimal_roles import optimal, measure
+
+        data, _ = optimal(16, 29, 2, 64, reverse=True)
+        answers = []
+        with patch.object(Quality, "improve", side_effect=AssertionError):
+            self.assertTrue(solve_k3(Season(data), None, None, monotonic()+10, answers.append))
+        self.assertEqual(len(answers), 1)
+        self.assertEqual(measure(data, answers[0]["matches"]), 42)
+
     def test_paired_failure_leaves_unrestricted_season_available(self):
         # A ma dwie kolejki u siebie, a B dwie następne z przesunięciem
         # o jeden. Żaden z dwóch podziałów na pary nie może się udać.
@@ -370,6 +397,7 @@ class SolverTests(unittest.TestCase):
             dict(id="b", team="B", rounds=[2, 3])])
         answers = []
         quality = Quality(Season(data), answers.append)
+        self.assertFalse(quality.paired_start(monotonic()+1, flexible_clubs=0))
         self.assertFalse(quality.paired_start(monotonic()+1))
         self.assertEqual(answers, [])
         self.assertTrue(quality.bounded_start(monotonic()+2))

@@ -216,10 +216,17 @@ def solve_k3(season, initial, strategy, end, publish):
             return True
         remaining = end - monotonic()
 
+    # Próba dokładnego minimum ma osobny krótki limit. Jej porażka
+    # wyklucza co najwyżej konkretny wzorzec dom–wyjazd.
+    if not initial and season.n >= 16 and remaining > 7:
+        if quality.paired_start(monotonic() + 1.45, flexible_clubs=0):
+            return True
+        remaining = end - monotonic()
+
     if not initial and season.n >= 16 and len(fixed) < 3 * season.n and remaining > 5:
         started = quality.paired_start(min(end - 3, monotonic() + 1.45))
         if not started and quality.prepared and end - monotonic() > 7:
-            started = quality.paired_start(monotonic() + 1.25, relaxed=True)
+            started = quality.paired_start(monotonic() + 1.25, flexible_clubs=season.n // 2)
         if started:
             quality.improve(end)
             return True

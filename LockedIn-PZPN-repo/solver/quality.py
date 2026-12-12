@@ -275,18 +275,21 @@ class Quality:
             self.consider(self.x.extract(probe.value))
         return status
 
-    def paired_start(self, until, *, relaxed=False):
-        """Spróbuj naprzemiennych ról w rozłącznych parach kolejek K3."""
+    def paired_start(self, until, *, flexible_clubs=None):
+        """Połącz kolejki w pary. W ich obrębie każdy klub zmienia rolę.
+
+        Zero elastycznych klubów oznacza próbę osiągnięcia minimum.
+        W pozostałych próbach wybrane kluby mogą mieć drugą przerwę.
+        """
         x = self.x
         phases = self.fixed_phases()
-        bounds = self.forced_breaks()
+        bounds = forced_breaks(phases)
         if max(bounds) > 1:
             return False
-        # Dodatkowa przerwa w klubach o najmniejszej liczbie wymuszeń
-        # daje więcej możliwości dobrania rywali w swobodnych terminach.
+        if flexible_clubs is None:
+            flexible_clubs = x.n // 4
         order = sorted(range(x.n), key=lambda i: (bounds[i], len(phases[i])))
-        allowance = x.n//2 if relaxed else x.n//4
-        flexible = set(order[:allowance])
+        flexible = set(order[:flexible_clubs])
         # Nieparzysta liczba kolejek zostawia jedną bez pary na końcu
         # lub na początku. Obie próby dzielą jeden budżet czasu.
         for offset in (0, 1):
@@ -299,9 +302,19 @@ class Quality:
                 self.prepare()
             model = x.model.clone()
             for i, row in enumerate(self.first):
-                model.add(sum(row) <= 1 + (i in flexible))
+                if flexible:
+                    model.add(sum(row) <= 1 + (i in flexible))
+                else:
+                    model.add_at_most_one(row)
                 model.add_bool_and([~v for v in row[offset::2]])
-            model.minimize(sum(self.counts))
+            if flexible:
+                model.minimize(sum(self.counts))
+            else:
+                # Zostaje (n-2)/2 granic między parami kolejek.
+                # Dwie przerwy na każdej dają łącznie minimum n-2.
+                # Przy jednej przerwie na klub lustro kosztuje 3(n-2).
+                for column in zip(*(row[1-offset::2] for row in self.first)):
+                    model.add(sum(column) == 2)
             probe = engine(until-monotonic())
             probe.parameters.cp_model_probing_level = 0
             probe.parameters.max_presolve_iterations = 1

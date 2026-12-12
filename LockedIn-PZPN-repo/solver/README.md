@@ -44,9 +44,18 @@ W JSON kolejki są numerowane od 1. Zmienne modelu mają indeksy od 0. W tabeli 
 
 Niepowodzenie pojedynczej konstrukcji pozwala wypróbować kolejną. Status `INFEASIBLE_PROVEN` wymaga pełnego dowodu z modelu albo naruszenia warunku koniecznego. [Opis algorytmu](../docs/ALGORYTM.md) pokazuje przykład kodowania transmisji TV i wyjaśnia działanie przełączników.
 
+## Która część Quality zajmuje czas?
+
+[Profil wykonania](../reports/timing-v49.csv) rozdziela czas do pierwszego poprawnego zapisu i całkowity czas pracy. Ich różnica obejmuje dalsze szukanie oraz obsługę wyniku. Kolumna `validate_ms` podaje medianę z 25 niezależnych kontroli końcowego planu w milisekundach.
+
+1. [prepare](quality.py#L42) dodaje do modelu zmienne opisujące przerwy i kary.
+2. [paired_start](quality.py#L278) i [bounded_start](quality.py#L385) mogą szukać już pierwszego terminarza. [Przykład dla sześciu klubów](../reports/k3-v49.md) pokazuje, kiedy można na tym skończyć.
+3. [consider](quality.py#L30) sprawdza każdą propozycję i zapamiętuje najlepszą. Tę samą funkcję wywołujemy przy pierwszym wyniku i przy poprawkach.
+4. [improve](quality.py#L479) próbuje obniżyć koszt, jeśli jest jeszcze czas i istnieje szansa na poprawę. Naprawą rozpoczętego sezonu K23 zajmuje się osobno [repairs.py](repairs.py).
+
 ## Dwa przykłady decyzji solvera
 
-**K3. Co jeśli klub musi grać dwa razy z rzędu u siebie?** W [bounded_start](quality.py#L372) każda flaga przerwy oznacza dwie kolejne takie same role. Dla pary meczów domowych flaga musi wynosić 1. Gdy układ ról wymusza co najmniej dwie przerwy w którymś klubie i transmisje ustalają mniej niż połowę par, przed pierwszym zapisem możemy poprosić CP-SAT, aby dla kolejnych flag próbował najpierw 0. Solver może się cofnąć i wybrać 1. Po przekroczeniu czasu próby kolejne podejście używa domyślnej kolejności. W krótkim trybie od razu używamy domyślnej kolejności.
+**K3. Co jeśli klub musi grać dwa razy z rzędu u siebie?** W [bounded_start](quality.py#L385) każda flaga przerwy oznacza dwie kolejne takie same role. Dla pary meczów domowych flaga musi wynosić 1. Gdy układ ról wymusza co najmniej dwie przerwy w którymś klubie i transmisje ustalają mniej niż połowę par, przed pierwszym zapisem możemy poprosić CP-SAT, aby dla kolejnych flag próbował najpierw 0. Solver może się cofnąć i wybrać 1. Po przekroczeniu czasu próby kolejne podejście używa domyślnej kolejności. W krótkim trybie od razu używamy domyślnej kolejności.
 
 **K4. Co jeśli każda para ma kilka równie dobrych terminów?** W [likely_dates](matchings.py#L223) liczymy udział pary w ważonych skojarzeniach danej kolejki. Przy trzech klubach i pauzie, bez zakazów i z równymi wagami, każda para ma w każdej kolejce udział 1/3. Żadna data nie przekracza progu 1/2. Zaczynamy od dat najbliższych progowi. W dwóch kolejnych próbach zwiększamy wagę jednej wybranej daty i zmniejszamy wagi pozostałych dat tej pary. Jeżeli nadal brakuje zgodnych dat, przechodzimy do dłuższych prób. Najpierw zaczynamy z równymi wagami, a potem z innymi wagami generowanymi ze stałym ziarnem. W każdym cyklu 50 kroków stopniowo zwiększamy wpływ nowych informacji, po czym znów dajemy większą wagę poprzedniemu stanowi. Te preferencje dotyczą wyłącznie obliczania udziałów. W modelu CP-SAT nadal dostępne są wszystkie dozwolone daty. Każdy uzyskany układ dat przechodzi kontrolę pokrycia, przydział gospodarzy i walidację pełnego planu. Jeśli ta droga zawiedzie i pozostał czas, [restricted_schedule](matchings.py#L171) uruchamia model CP-SAT. [Raport K4](../reports/k4-v48.md) zawiera wyniki porównania i nieudane próby.
 

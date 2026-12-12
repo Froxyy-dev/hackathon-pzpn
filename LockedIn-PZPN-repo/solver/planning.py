@@ -218,10 +218,14 @@ def solve_k3(season, initial, strategy, end, publish):
             return True
         remaining = end - monotonic()
 
-    # Próba dokładnego minimum ma osobny krótki limit. Jej porażka
-    # wyklucza co najwyżej konkretny wzorzec dom–wyjazd.
+    # W największej lidze przy średnio co najmniej trzech ustalonych
+    # rywalach na klub warto dłużej szukać minimum. Zachowujemy co
+    # najmniej trzy czwarte pozostałego czasu na inne konstrukcje.
     if not initial and season.n >= 16 and remaining > 7:
-        if quality.paired_start(monotonic() + 1.45, flexible_clubs=0):
+        budget = 1.45
+        if season.n >= 24 and 2 * len(fixed) >= 3 * season.n:
+            budget = min(4.5, 0.25 * remaining)
+        if quality.paired_start(monotonic() + budget, flexible_clubs=0):
             return True
         remaining = end - monotonic()
 

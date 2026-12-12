@@ -479,6 +479,25 @@ class SolverTests(unittest.TestCase):
                     self.assertEqual(measure(data, answers[0]["matches"]),
                                      measure(data, witness))
 
+    def test_exact_start_budget_counts_distinct_opponents(self):
+        from verify_fresh import circle
+        from unittest.mock import patch
+        from solver.planning import solve_k3
+
+        for n, count, seconds, budget in [(24, 35, 18.5, 1.45), (24, 36, 18.5, 4.5),
+                                          (24, 36, 8, 2), (20, 36, 18.5, 1.45)]:
+            with self.subTest(n=n, count=count, seconds=seconds):
+                names = [str(i) for i in range(n)]
+                picks = [tv(str(i), g["round"], g["home"], g["away"])
+                         for i, g in enumerate(circle(names, 1)[:count])]
+                # Rewanż pierwszej pary nie zwiększa liczby ustalonych rywali.
+                picks.append(tv("return", n, names[-1], names[0]))
+                data = case(scored=["K3"], teams=names, legs=2, tv_picks=picks)
+                with patch("solver.planning.monotonic", return_value=100), \
+                     patch.object(K3Quality, "paired_start", return_value=True) as start:
+                    self.assertTrue(solve_k3(Season(data), None, None, 100+seconds, self.fail))
+                    start.assert_called_once_with(100+budget, flexible_clubs=0)
+
     def test_exact_paired_start_skips_improvement_at_the_lower_bound(self):
         from unittest.mock import patch
         from solver.planning import solve_k3

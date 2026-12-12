@@ -2,7 +2,7 @@
 
 ## Bieżące rozwiązanie
 
-Wersja v43 uzyskała **45/45 poprawnych odpowiedzi i 195/195 punktów** w lokalnej ocenie jawnego pakietu etapu 2. Wynik dotyczy testów automatycznych. Testy ukryte i ocena jury pozostają osobne. [Historia wersji](../reports/versions.csv) zawiera skróty SHA-256 i wyniki pełnych przebiegów. Do v42 skrót obejmował plik `solver.py`. Od v43 funkcja `rank_cases.sources(False)` liczy go z nazw i treści programu startowego, walidatora `check.py` i wszystkich modułów pakietu.
+Wersja v58 uzyskała **45/45 poprawnych odpowiedzi i 195/195 punktów** w lokalnej ocenie jawnego pakietu etapu 2. Wynik dotyczy testów automatycznych. Testy ukryte i ocena jury pozostają osobne. [Historia wersji](../reports/versions.csv) zawiera skróty SHA-256 i wyniki pełnych przebiegów. Do v42 skrót obejmował plik `solver.py`. Od v43 funkcja `rank_cases.sources(False)` liczy go z nazw i treści programu startowego, walidatora `check.py` i wszystkich modułów pakietu.
 
 | Co sprawdzić | Jak odtworzyć |
 |---|---|
@@ -10,9 +10,23 @@ Wersja v43 uzyskała **45/45 poprawnych odpowiedzi i 195/195 punktów** w lokaln
 | Pełny przebieg na jawnych danych | `python batch.py pzpn2026/tests out/public`, potem `python score_public.py pzpn2026 out/public` |
 | Pierwszy zapis K3 przy narzuconych rolach | `python verify_forced_roles.py --count 12 --seconds 8` |
 | K4 z małą liczbą możliwych terminów | `python verify_restricted_dates.py --teams 17 --width 4 --start 162000 --count 40 --seconds 4` |
+| K4 z datami z kilku pełnych rozkładów | `python verify_restricted_dates.py --teams 17 --calendars 4 --start 294004 --count 2 --seconds 8` |
 | Czy wykluczenia w naprawie K23 zachowują znany poprawny terminarz | `python verify_excluded_roles.py` |
 
 Do odtworzenia testów potrzebne są zależności projektu i lokalny pakiet organizatora z walidatorem. Instrukcja jest w [README](../README.md). Czas uruchomienia interpretera wliczamy do pomiarów programu w `batch.py`. Generatory powyżej mierzą wywołanie funkcji solvera lub sprawdzają reguły bez wyszukiwania.
+
+W trybie `--calendars 4` generator losuje cztery rozkłady par. Dopuszcza dla każdej pary sumę zbiorów jej terminów, więc powtórzenia mogą pozostawić mniej niż cztery daty. W jednej kolejce każdy klub ma co najwyżej czterech potencjalnych rywali. To odróżnia ten test od niezależnego losowania czterech terminów na parę przez `--width 4`. Pierwszy rozkład z dobranymi gospodarzami przechodzi sprawdzenie walidatorem. Solver otrzymuje wyłącznie warunki. Brak planu w limicie oznacza nieudaną próbę, którą skrypt sygnalizuje kodem wyjścia 1. Opcja `--feed` dodaje takie przypadki i wolne przebiegi do lokalnej kolejki rankingu.
+
+### K4 z datami z kilku rozkładów
+
+[Wyniki v58](../reports/k4-calendars-v58.csv) pokazują, ile lig otrzymało poprawny plan w ciągu 8 s. Dla każdej liczby klubów i rozkładów wygenerowano osiem lig bez dodatkowych nakazów i zakazów gry u siebie. Ziarna 294000–294047 obejmują jedną i dwie rundy. Kolumna `first_s` zawiera czas do pierwszego planu lub `miss`, gdy nie uzyskaliśmy poprawnego wyniku.
+
+| Kluby | 3 rozkłady | 4 rozkłady | 5 rozkładów |
+|---|---:|---:|---:|
+| 17 | 8/8 | 0/8 | 1/8 |
+| 25 | 8/8 | 0/8 | 0/8 |
+
+Wydłużenie czasu do 18,5 s dla ziaren 294004–294007 nie wystarczyło do znalezienia planu. W osobnej serii 24 lig z 9 klubami, 4 rozkładami i pięcioma ograniczeniami każdego typu dla stadionów wszystkie plany przeszły walidację w limicie 3 s. To celowo skonstruowane próby obciążeniowe. Nie służą do szacowania wyniku na ukrytym zestawie.
 
 Przy podziale funkcji `solve` w v42 porównaliśmy zapis modeli CP-SAT z v41 przed i po `Quality.prepare`. Dla 45 jawnych wejść oraz po 12 syntetycznych z K3, K4 i K23 modele klasy `Season` były identyczne. Ten test sprawdza model bazowy i przygotowanie do optymalizacji. Kolejność uruchamiania prób i obsługę limitów sprawdzamy osobno w [testach solvera](../test_solver.py).
 

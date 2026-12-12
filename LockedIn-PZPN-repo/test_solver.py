@@ -69,6 +69,47 @@ class SolverTests(unittest.TestCase):
         self.assertEqual(saved, [result])
         self.assertEqual(result["penalties"]["breaks"], measure(data, games))
 
+    def test_calendar_union_keeps_all_dates_and_deduplicates_repeats(self):
+        from unittest.mock import patch
+        from verify_restricted_dates import calendar_union, matchings, measure
+
+        for seed in (101, 102):
+            plans = []
+
+            def record(n, rng):
+                plans.append(matchings(n, rng))
+                return plans[-1]
+
+            with patch("verify_restricted_dates.matchings", side_effect=record):
+                data, games = calendar_union(9, seed, 4)
+            self.assertEqual(len(plans), 4)
+            self.assertEqual(len(data["forbidden_match"]), 36)
+            allowed = {}
+            for plan in plans:
+                for t, i, j in plan:
+                    pair = frozenset((f"Klub {i}", f"Klub {j}"))
+                    allowed.setdefault(pair, set()).add(t)
+            actual = {frozenset(rule["teams"]): set(range(1, 10)) - set(rule["rounds"])
+                      for rule in data["forbidden_match"]}
+            self.assertEqual(actual, allowed)
+            self.assertTrue(any(len(dates) < 4 for dates in actual.values()))
+            self.assertEqual(data["legs"], 1 + seed % 2)
+            measure(data, games)
+            with_roles, witness = calendar_union(9, seed, 4, roles=10)
+            self.assertEqual(with_roles["forbidden_match"], data["forbidden_match"])
+            self.assertEqual(witness, games)
+            measure(with_roles, witness)
+
+    def test_calendar_union_single_schedule_and_invalid_sizes(self):
+        from verify_restricted_dates import calendar_union, measure
+
+        data, games = calendar_union(9, 505, 1)
+        self.assertTrue(all(len(rule["rounds"]) == 8 for rule in data["forbidden_match"]))
+        self.assertEqual(measure(data, games), validate(data, games)["breaks"])
+        for count in (0, 9):
+            with self.assertRaises(ValueError):
+                calendar_union(9, 505, count)
+
     def test_round_support_counts_every_matching_and_joint_occurrence(self):
         from collections import Counter
         from itertools import combinations

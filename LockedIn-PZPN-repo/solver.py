@@ -1855,6 +1855,139 @@ def time_budget(data):
     return 9.1 if len(data["teams"]) <= 8 else 55
 
 
+def matching_layers(n, pairs, banned, until):
+    """Graf przejść DP skojarzeń doskonałych dla n kolejek z pauzami."""
+    import numpy as np
+
+    index = {(a, b): k for k, pair in enumerate(pairs) for a, b in (pair, pair[::-1])}
+    layers = [[] for _ in range((n+1)//2)]
+    sizes = [0]*(len(layers)+1)
+    transitions = 0
+
+    def visit(mask, level):
+        nonlocal transitions
+        if mask in cache:
+            return cache[mask]
+        # Każde skojarzenie powstaje dokładnie raz. Zaczynamy od klubu
+        # z najmniejszą liczbą rywali w pozostałym podzbiorze.
+        left = mask
+        low = n+1
+        while left:
+            bit = left & -left
+            left -= bit
+            i = bit.bit_length()-1
+            available = adj[i] & mask
+            size = available.bit_count()
+            if size < low:
+                low, node, choices = size, i, available
+                if size == 0:
+                    break
+        here = -1
+        while choices:
+            bit = choices & -choices
+            choices -= bit
+            sub = visit(mask ^ (1 << node) ^ bit, level-1)
+            if sub < 0:
+                continue
+            if here < 0:
+                here = sizes[level]
+                sizes[level] += 1
+            pair = index[node, bit.bit_length()-1]
+            layers[level-1].append((here, sub, t*len(pairs)+pair))
+            transitions += 1
+        cache[mask] = here
+        if len(cache) % 512 == 0 and (transitions > 300000 or monotonic() >= until):
+            raise TimeoutError
+        return here
+
+    for t in range(n):
+        adj = [0]*(n+1)
+        for (a, b), ban in zip(pairs, banned):
+            if t not in ban:
+                adj[a] |= 1 << b
+                adj[b] |= 1 << a
+        cache = {0: t}
+        if visit((1 << (n+1))-1, len(layers)) < 0 or monotonic() >= until:
+            return None
+    return [np.asarray(layer, dtype=np.int32).T.copy() for layer in layers]
+
+
+def matching_marginals(n, layers, weights):
+    """Prawdopodobieństwo każdej pary w ważonym skojarzeniu danej kolejki."""
+    import numpy as np
+
+    # Od liści do korzenia sumujemy iloczyny wag w każdej gałęzi.
+    mass = [np.ones(n)]
+    for parent, child, edge in layers:
+        mass.append(np.bincount(parent, mass[-1][child]*weights[edge]))
+    # W drodze powrotnej liczymy udział wszystkich ścieżek przez krawędź.
+    flow = 1/mass.pop()
+    result = np.zeros_like(weights)
+    for parent, child, edge in reversed(layers):
+        prefix = flow[parent]
+        result += np.bincount(edge, prefix*mass.pop()[child], minlength=weights.size)
+        flow = np.bincount(child, prefix*weights[edge])
+    return result * weights
+
+
+def restricted_schedule(data, until):
+    """K4. Uzgodnij skojarzenia kolejek, gdy pary mają mało dostępnych dat."""
+    import numpy as np
+
+    teams = data["teams"]
+    n = len(teams)
+    if n % 2 == 0 or n > 25:
+        return None
+    blocked = {}
+    for rule in data.get("forbidden_match", []):
+        blocked.setdefault(frozenset(rule["teams"]), set()).update(
+            (t-1) % n for t in rule["rounds"])
+    for pick in data.get("tv_picks", []):
+        blocked.setdefault(frozenset(pick["teams"]), set()).update(
+            t for t in range(n) if t != (pick["round"]-1) % n)
+    # Ostatni wierzchołek reprezentuje pauzę. Limit dotyczy średniej
+    # liczby dopuszczalnych terminów rzeczywistych spotkań.
+    names = teams + [None]
+    pairs = list(combinations(range(n+1), 2))
+    banned = [blocked.get(frozenset((names[a], names[b])), ()) for a, b in pairs]
+    if 4*sum(map(len, banned)) < n*(n-1)*(2*n-9):
+        return None
+    try:
+        layers = matching_layers(n, pairs, banned, until)
+    except TimeoutError:
+        return None
+    if not layers:
+        return None
+    weights = np.ones(n*len(pairs))
+    for _ in range(60):
+        if monotonic() >= until:
+            break
+        q = matching_marginals(n, layers, weights).reshape(n, -1)
+        if q.max(axis=0).min() > 0.5:
+            # Dwie pary z tym samym klubem w tej samej kolejce nie mogą
+            # mieć jednocześnie udziału ponad połowę. Sprawdź też pokrycie
+            # jawnie przed przekazaniem dat do modelu ustalającego role.
+            dates = q.argmax(axis=0).tolist()
+            if len({(t, i) for t, pair in zip(dates, pairs) for i in pair}) != n*(n+1):
+                return None
+            plan = [dict(round=t+1, home=names[a], away=names[b])
+                    for t, (a, b) in zip(dates, pairs) if b != n]
+            result = orient_dates(data, plan, until)
+            if result:
+                try:
+                    validate(data, result)
+                except ValueError:
+                    return None
+            return result
+        # Propagacja przekonań. Każda para wybiera dokładnie jedną datę.
+        # Usuń wpływ starej wagi i zsumuj szanse w pozostałych kolejkach.
+        odds = q / np.maximum(1e-10, 1-q) / weights.reshape(n, -1)
+        others = (odds.sum(axis=0)-odds).ravel()
+        weights = np.sqrt(weights / np.maximum(1e-10, others))
+        np.clip(weights, 1e-10, 1e10, out=weights)
+    return None
+
+
 def bye_conflict(data):
     """K4. Czy każdej kolejce da się przydzielić inny pauzujący klub?"""
     teams = data["teams"]
@@ -2658,7 +2791,9 @@ def solve(data, seconds=None, on_result=None):
                 publish({"status": "INFEASIBLE_PROVEN", "conflict": conflict})
                 return result
         split = None
-        if blocks:
+        if odd_league and data.get("forbidden_match") and end-monotonic() > 0.3:
+            split = restricted_schedule(data, monotonic()+min(2.0, 0.3*(end-monotonic())))
+        if blocks and not split:
             split = split_schedule(data, *blocks[0], min(end, monotonic()+0.25))
         odd_rotation = odd_league and streak >= (2 if mirrored else 1)
         sparse = None

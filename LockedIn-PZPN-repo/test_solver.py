@@ -25,6 +25,55 @@ def tv(key, r, a, b, home=None):
 
 
 class SolverTests(unittest.TestCase):
+    def test_round_marginals_match_weighted_enumeration(self):
+        import numpy as np
+        from itertools import combinations
+        from solver import matching_layers, matching_marginals
+
+        # Pięć klubów i pauza. Każda kolejka ma inne wagi i zakaz.
+        n = 5
+        pairs = list(combinations(range(n+1), 2))
+        banned = [{k} if k < n else set() for k in range(len(pairs))]
+        weights = np.arange(1., n*len(pairs)+1).reshape(n, -1)
+        layers = matching_layers(n, pairs, banned, monotonic()+2)
+        q = matching_marginals(n, layers, weights.ravel()).reshape(n, -1)
+        expected = np.zeros_like(q)
+        for t in range(n):
+            total = 0.
+            for indices in combinations(range(len(pairs)), 3):
+                if any(t in banned[i] for i in indices):
+                    continue
+                if len({v for i in indices for v in pairs[i]}) != n+1:
+                    continue
+                mass = np.prod(weights[t, list(indices)])
+                expected[t, list(indices)] += mass
+                total += mass
+            expected[t] /= total
+        np.testing.assert_allclose(q, expected, atol=1e-12)
+
+    def test_restricted_dates_respect_mirror_and_tv(self):
+        from solver import restricted_schedule
+        from verify_restricted_dates import restricted_dates, measure
+
+        data, games = restricted_dates(9, 123, 1)
+        g = games[-1]
+        data["tv_picks"] = [tv("v", g["round"], g["home"], g["away"], g["home"])]
+        result = restricted_schedule(data, monotonic()+2)
+        self.assertIsNotNone(result)
+        measure(data, result)
+        self.assertIsNone(restricted_schedule(data, monotonic()-1))
+        data["tv_picks"][0]["round"] -= 1
+        self.assertIsNone(restricted_schedule(data, monotonic()+2))
+
+    def test_restricted_dates_reject_invalid_gap(self):
+        from solver import restricted_schedule
+        from verify_restricted_dates import restricted_dates
+
+        data, games = restricted_dates(9, 122, 1)
+        data["separated_matches"] = [
+            dict(id="gap", matches=[[g["home"], g["away"]] for g in games[:2]], min_gap=2)]
+        self.assertIsNone(restricted_schedule(data, monotonic()+2))
+
     def test_break_windows_match_all_admissible_phases(self):
         from itertools import product
         from ortools.sat.python import cp_model as cp

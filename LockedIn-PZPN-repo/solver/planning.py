@@ -243,9 +243,14 @@ def solve_k3(season, initial, strategy, end, publish):
             budget = min(4.5, 0.25 * remaining)
         start = end - remaining
         retry_until = None
-        if (season.n >= 24 and remaining >= 15 and 0 < len(fixed) <= 2 * season.n
-                and tv_only):
-            retry_until = start + min(budget + 2.8, 0.4 * remaining)
+        # Jeśli są tylko transmisje i mamy duży zapas czasu, po
+        # wyczerpaniu budżetu zostaw osobny limit na drugi układ.
+        if tv_only and remaining >= 15 and 0 < len(fixed) <= 2 * season.n:
+            if season.n == 20:
+                budget = 2.5
+                retry_until = start + 4
+            elif season.n >= 24:
+                retry_until = start + min(budget + 2.8, 0.4 * remaining)
         if quality.paired_start(start + budget, flexible_clubs=0, retry_until=retry_until):
             return True
         remaining = end - monotonic()

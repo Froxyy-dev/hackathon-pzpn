@@ -26,6 +26,43 @@ def tv(key, r, a, b, home=None):
 
 
 class SolverTests(unittest.TestCase):
+    def test_date_propagation_preserves_all_small_calendars(self):
+        from itertools import combinations, permutations, product
+        from solver.forced_dates import propagate_dates
+
+        # Trzy drużyny i pauza. Rozłączne pary mają ten sam termin.
+        pairs = list(combinations(range(4), 2))
+        calendars = [p + p[::-1] for p in permutations(range(3))]
+        for exclusions in product(range(3), repeat=len(pairs)):
+            banned = [{t} for t in exclusions]
+            possible = [plan for plan in calendars
+                        if all(t not in row for t, row in zip(plan, banned))]
+            result = propagate_dates(3, pairs, banned, monotonic()+1)
+            self.assertEqual(banned, [{t} for t in exclusions])
+            if result is None:
+                self.assertFalse(possible)
+                continue
+            self.assertTrue(all(old <= new for old, new in zip(banned, result)))
+            kept = [plan for plan in calendars
+                    if all(t not in row for t, row in zip(plan, result))]
+            self.assertEqual(kept, possible)
+
+    def test_singleton_opponent_forces_the_bye_and_other_rounds(self):
+        from itertools import combinations
+        from solver.forced_dates import propagate_dates
+
+        pairs = list(combinations(range(4), 2))
+        # W kolejce 0 klub 0 może grać wyłącznie z 1. Pauzuje wtedy 2.
+        # Para 0–2 po wykluczeniu kolejki 0 i 2 ma tylko kolejkę 1.
+        banned = [set(), {0, 2}, {0}, set(), set(), set()]
+        result = propagate_dates(3, pairs, banned, monotonic()+1)
+        self.assertEqual([set(range(3)) - row for row in result],
+                         [{0}, {1}, {2}, {2}, {1}, {0}])
+        with self.assertRaises(TimeoutError):
+            propagate_dates(3, pairs, banned, monotonic()-1)
+        banned[-1] = {0}
+        self.assertIsNone(propagate_dates(3, pairs, banned, monotonic()+1))
+
     def test_resampling_preserves_every_domain_size_and_witness(self):
         from copy import deepcopy
         from verify_restricted_dates import calendar_union, measure, resample_dates
@@ -1193,7 +1230,9 @@ class SolverTests(unittest.TestCase):
         for n, count, seconds, bans, budget, retry in [
             (24, 35, 18.5, True, 1.45, None), (24, 35, 18.5, False, 4.5, 107.3),
             (24, 36, 18.5, True, 4.5, None), (24, 36, 8, False, 2, None),
-            (20, 36, 18.5, False, 1.45, None), (24, 35, 15, False, 3.75, 106),
+            (20, 36, 18.5, False, 2.5, 104), (24, 35, 15, False, 3.75, 106),
+            (20, 40, 15, False, 2.5, 104), (20, 41, 18.5, False, 1.45, None),
+            (20, 36, 14, False, 1.45, None), (20, 36, 18.5, True, 1.45, None),
             (24, 49, 18.5, False, 4.5, None),
         ]:
             with self.subTest(n=n, count=count, seconds=seconds):

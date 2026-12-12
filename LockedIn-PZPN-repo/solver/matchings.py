@@ -8,6 +8,7 @@ from ortools.sat.python import cp_model as cp
 from check import validate
 
 from .bye_dates import balanced_byes, prefer_byes
+from .forced_dates import propagate_dates
 from .matching_dp import compact_layers, matching_layers, matching_marginals, matching_support
 from .model import SUCCESS, engine, worker_count
 from .orientation import orient_dates
@@ -170,6 +171,10 @@ def restricted_schedule(data, until):
                 return result
 
     try:
+        if n >= 19 and not byes:
+            banned = propagate_dates(n, pairs, banned, until)
+            if banned is None:
+                return None
         layers = matching_layers(n, pairs, banned, until)
     except TimeoutError:
         return None

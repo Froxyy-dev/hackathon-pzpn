@@ -1,0 +1,16 @@
+.env
+.env.*
+!.env.example
+*.pem
+*.key
+.venv/
+__pycache__/
+*.py[cod]
+/Hackathon_PZPN_2026_Challenge_1_Terminarz.pdf
+/pzpn2026-pakiet/
+/pzpn-etap2/
+/pzpn-etap2.zip
+/LockedIn-PZPN-repo/pzpn2026/
+/LockedIn-PZPN-repo/results/
+/LockedIn-PZPN-repo/materialy-lokalne/
+/LockedIn-PZPN-repo/out/

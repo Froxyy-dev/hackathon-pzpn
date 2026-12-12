@@ -1,0 +1,988 @@
+#!/usr/bin/env python3
+# SPDX-License-Identifier: MIT
+"""Solver dla karty PZPN 2026. Wewnątrz modelu kolejki i drużyny liczymy od zera."""
+from time import monotonic
+START = monotonic()
+import argparse
+import json
+import os
+from random import Random
+from pathlib import Path
+import tempfile
+from itertools import combinations
+
+for key in ("OPENBLAS_NUM_THREADS", "OMP_NUM_THREADS", "MKL_NUM_THREADS", "NUMEXPR_NUM_THREADS"):
+    os.environ[key] = "1"
+
+from ortools.sat.python import cp_model as cp
+from check import validate
+
+HARD = ("tv_picks", "security_pairs", "security_groups", "home_forbidden",
+        "home_required", "forbidden_match", "separated_matches")
+SUCCESS = (cp.OPTIMAL, cp.FEASIBLE)
+
+
+def atomic_save(path, answer):
+    path = Path(path)
+    path.parent.mkdir(exist_ok=True, parents=True)
+    tmp = None
+    try:
+        with tempfile.NamedTemporaryFile(mode="w", dir=path.parent, delete=False,
+                                         encoding="utf-8", suffix=".tmp") as f:
+            tmp = f.name
+            json.dump(answer, f, ensure_ascii=False, separators=(",", ":"))
+            f.write("\n")
+        os.chmod(tmp, 0o644)
+        os.replace(tmp, path)
+    finally:
+        if tmp:
+            Path(tmp).unlink(missing_ok=True)
+
+
+class Season:
+    def __init__(self, data):
+        self.d = data
+        self.names = data["teams"]
+        self.idx = {t: i for i, t in enumerate(self.names)}
+        self.n = n = len(self.names)
+        self.legs = legs = data.get("legs", 1)
+        self.r = r = n - 1 + n % 2
+        self.total = legs*r
+        self.scored = set(data.get("scored", []))
+        self.model = m = cp.CpModel()
+        self.gates = {}
+        self.pairs = list(combinations(range(n), 2))
+        self.meet = {(i, j): [m.new_bool_var("") for _ in range(r)] for i, j in self.pairs}
+        home = [[m.new_bool_var("") for _ in range(r)] for i in range(n)]
+        if n % 2:
+            away = [[m.new_bool_var("") for _ in range(r)] for i in range(n)]
+            bye = [[m.new_bool_var("") for _ in range(r)] for i in range(n)]
+            for i in range(n):
+                m.add_exactly_one(bye[i])
+                for t in range(r):
+                    m.add_exactly_one([home[i][t], away[i][t], bye[i][t]])
+        else:
+            away = [[~h for h in row] for row in home]
+        # H2 i H3. Każda para występuje raz w jesiennym skojarzeniu.
+        for i, j in self.pairs:
+            m.add_exactly_one(self.meet[i, j])
+            for t, y in enumerate(self.meet[i, j]):
+                m.add(home[i][t] + home[j][t] == 1).only_enforce_if(y)
+        for t in range(r):
+            m.add(sum(home[i][t] for i in range(n)) == n//2)
+            if n % 2:
+                m.add_exactly_one(bye[i][t] for i in range(n))
+            for i in range(n):
+                slot = [self.meet[min(i, j), max(i, j)][t] for j in range(n) if i != j]
+                m.add_exactly_one(slot + ([bye[i][t]] if n % 2 else []))
+
+        # Lustro używa tych samych zmiennych. Nie ma niezależnej decyzji wiosną.
+        self.h = [h + a if legs == 2 else h for h, a in zip(home, away)]
+        self.a = [a + h if legs == 2 else a for h, a in zip(home, away)]
+        limit = data.get("max_streak", 3)
+        for row in self.h + self.a:
+            for t in range(self.total - limit):
+                m.add_bool_or([~v for v in row[t:t+limit+1]])
+        self.add_inputs()
+
+    def pair(self, names):
+        return self.meet[tuple(sorted(self.idx[a] for a in names))]
+
+    def add_inputs(self):
+        m, r, idx = self.model, self.r, self.idx
+        for field in HARD:
+            for rule in self.d.get(field, []):
+                name = rule["id"]
+                if name not in self.gates:
+                    self.gates[name] = m.new_bool_var("")
+                g = self.gates[name]
+                if field == "tv_picks":
+                    t = rule["round"] - 1
+                    m.add(self.pair(rule["teams"])[t % r] == 1).only_enforce_if(g)
+                    if rule.get("home") is not None:
+                        m.add(self.h[idx[rule["home"]]][t] == 1).only_enforce_if(g)
+                elif field in ("security_pairs", "security_groups"):
+                    group = [idx[a] for a in rule["teams"]]
+                    cap = 1 if field == "security_pairs" else rule["max_home"]
+                    for t in range(self.total):
+                        m.add(sum(self.h[i][t] for i in group) <= cap).only_enforce_if(g)
+                elif field in ("home_forbidden", "home_required"):
+                    row = self.h[idx[rule["team"]]]
+                    for t in rule["rounds"]:
+                        m.add(row[t-1] == int(field == "home_required")).only_enforce_if(g)
+                elif field == "forbidden_match":
+                    row = self.pair(rule["teams"])
+                    for t in rule["rounds"]:
+                        m.add(row[(t-1) % r] == 0).only_enforce_if(g)
+                elif field == "separated_matches":
+                    x, y = map(self.pair, rule["matches"])
+                    # Dwie rundy tworzą odległość cykliczną w obrębie jesieni.
+                    for a in range(r):
+                        for b in range(r):
+                            gap = abs(a-b)
+                            if self.legs == 2:
+                                gap = min(gap, r-gap)
+                            if gap < rule["min_gap"]:
+                                m.add_bool_or([~x[a], ~y[b]]).only_enforce_if(g)
+
+    def extract(self, value):
+        games = []
+        for i, j in self.pairs:
+            t = next(k for k, y in enumerate(self.meet[i, j]) if value(y))
+            a, b = self.names[i], self.names[j]
+            if not value(self.h[i][t]):
+                a, b = b, a
+            games.append(dict(round=t+1, home=a, away=b))
+            if self.legs == 2:
+                games.append(dict(round=t+1+self.r, home=b, away=a))
+        games.sort(key=lambda x: x["round"])
+        return games
+
+
+def engine(seconds, workers=1, seed=42):
+    s = cp.CpSolver()
+    p = s.parameters
+    p.num_search_workers = workers
+    p.max_time_in_seconds = max(0.001, seconds)
+    p.random_seed = seed
+    p.linearization_level = 0
+    p.symmetry_level = 0
+    return s
+
+
+def hard_search(season, end, publish):
+    m, gates = season.model, season.gates
+
+    def run(ids):
+        m.clear_assumptions()
+        m.add_assumptions([gates[k] for k in ids])
+        if monotonic() >= end:
+            return cp.UNKNOWN, None
+        s = engine(end-monotonic())
+        status = s.solve(m)
+        if status == cp.MODEL_INVALID:
+            raise RuntimeError(s.solution_info())
+        return status, s
+
+    status, s = run(gates)
+    if status in SUCCESS:
+        return season.extract(s.value)
+    if status != cp.INFEASIBLE:
+        return None
+
+    ids = list(gates)
+    report = lambda group: publish({"status": "INFEASIBLE_PROVEN", "conflict": list(group)})
+    report(ids)
+    lookup = {v.index: k for k, v in gates.items()}
+    raw = s.sufficient_assumptions_for_infeasibility()
+    if all(i in lookup for i in raw):
+        subset = list(dict.fromkeys(lookup[i] for i in raw))
+        if len(subset) < len(ids) and run(subset)[0] == cp.INFEASIBLE:
+            ids = subset
+            report(ids)
+    # Nieużyte bramki występują wyłącznie w implikacjach. Mogą przyjąć wartość 0.
+    # Usuwamy wpis wyłącznie po nowym dowodzie UNSAT, nigdy po timeout.
+    for key in ids.copy():
+        if monotonic() >= end:
+            break
+        trial = [a for a in ids if a != key]
+        verdict, _ = run(trial)
+        if verdict == cp.INFEASIBLE:
+            ids = trial
+            report(ids)
+        if verdict == cp.UNKNOWN:
+            break
+    return None
+
+
+class Quality:
+    """K5–K8 i L5. Każde rozwiązanie porównujemy na podstawie niezależnej walidacji."""
+
+    def __init__(self, season, publish):
+        self.x, self.publish = season, publish
+        self.minimum = (season.n-2)*(3 if season.legs == 2 else 1) if season.n % 2 == 0 else 0
+        self.minimize = bool({"K3", "K5", "L5"} & season.scored)
+        self.bonus = {k: v for k, v in (("K6", 5), ("K7", 10), ("K8", 5))
+                      if k in season.scored}
+        # Przy łącznej ocenie brakuje prywatnego celu i odniesienia jury.
+        self.scale = 3 if season.legs == 2 else 1
+        self.best = (float("inf"), float("inf"))
+        self.matches = None
+        self.prepared = False
+
+    def consider(self, games):
+        metrics = validate(self.x.d, games)
+        breaks = metrics["breaks"]
+        missed = sum(w for key, w in self.bonus.items() if not metrics[key])
+        cost = (breaks - self.minimum if self.minimize else 0) + self.scale * missed
+        if (cost, breaks) < self.best:
+            self.best = cost, breaks
+            self.matches = games
+            self.publish(dict(status="FEASIBLE", matches=games,
+                              penalties={"breaks": breaks}, conflict=[]))
+
+    def prepare(self):
+        x = self.x
+        m = x.model
+        m.clear_assumptions()
+        for v in x.gates.values():
+            m.add(v == 1)
+        self.first, self.counts, self.want = [], [], {}
+        for k in self.bonus:
+            self.want[k] = m.new_bool_var(k)
+        for i, (h, a) in enumerate(zip(x.h, x.a)):
+            flags = []
+            # Wiosna powtarza przerwy jesienne. Osobno liczymy granicę rund.
+            for t in range(1, x.r + x.legs-1):
+                b = m.new_bool_var("")
+                if x.n % 2 == 0:
+                    m.add(h[t-1] == h[t]).only_enforce_if(b)
+                    m.add(h[t-1] != h[t]).only_enforce_if(~b)
+                else:
+                    both = []
+                    for row in (h, a):
+                        g = m.new_bool_var("")
+                        m.add_bool_and([row[t-1], row[t]]).only_enforce_if(g)
+                        m.add_bool_or([~row[t-1], ~row[t], g])
+                        both.append(g)
+                    m.add(b == sum(both))
+                flags.append(b)
+            first = flags[:x.r-1]
+            self.first.append(first)
+            total = sum(first) if x.legs == 1 else 2*sum(first) + flags[-1]
+            self.counts.append(total)
+            if "K6" in self.want and flags:
+                m.add(flags[0] == 0).only_enforce_if(self.want["K6"])
+                m.add((first or flags)[-1] == 0).only_enforce_if(self.want["K6"])
+            if "K7" in self.want:
+                m.add(total <= x.d.get("max_breaks_per_team", x.total)).only_enforce_if(self.want["K7"])
+            if "K8" in self.want:
+                for indices in (range(x.r//2), range(x.r//2, x.r)):
+                    diff = sum(h[t] - a[t] for t in indices)
+                    m.add_linear_constraint(diff, -1, 1).only_enforce_if(self.want["K8"])
+        if x.n % 2 == 0:
+            # Najwyżej dwa zespoły mogą idealnie naprzemiennie grać H i A.
+            m.add(sum(self.counts) >= self.minimum)
+            m.add(sum(sum(row) for row in self.first) >= x.n-2)
+        self.prepared = True
+        self.loss = sum(w*(1-self.want[k]) for k, w in self.bonus.items()) * self.scale
+        if self.minimize:
+            self.loss += sum(self.counts) - self.minimum
+
+    def target(self, until, slack=0, template=False):
+        """Zapytanie o pułap jakości. Niewykonalność nie dotyczy całej ligi."""
+        x = self.x
+        m = x.model.clone()
+        for v in self.want.values():
+            m.add(v == 1)
+        if self.minimize:
+            m.add(sum(self.counts) <= self.minimum + slack)
+            if x.n % 2 == 0:
+                if slack == 0:
+                    # Przy dolnej granicy każdy ma 0 lub 1 przerwę jesienią.
+                    # Dwa identyczne ciągi ról nie mogą zagrać ze sobą.
+                    for row in self.first:
+                        m.add_at_most_one(row)
+                    for j in range(x.r-1):
+                        column = [row[j] for row in self.first]
+                        if template:
+                            m.add(sum(column) == (2 if j % 2 else 0))
+                        else:
+                            m.add(sum(column) == 2*m.new_bool_var(""))
+                else:
+                    # Zespół z przerwami kosztuje co najmniej 1 (3 w lustrze).
+                    # Nadwyżki ponad tę pierwszą opłatę mieszczą się w slack.
+                    zero, extra, begins_home, begins_away = [], [], [], []
+                    for i, count in enumerate(self.counts):
+                        z = m.new_bool_var("")
+                        zero.append(z)
+                        m.add(count == 0).only_enforce_if(z)
+                        m.add(count >= 1).only_enforce_if(~z)
+                        e = m.new_int_var(0, slack, "")
+                        m.add(e == count - self.scale*(1-z))
+                        extra.append(e)
+                        h, a = m.new_bool_var(""), m.new_bool_var("")
+                        begins_home.append(h)
+                        begins_away.append(a)
+                        m.add(h+a == z)
+                        m.add(h <= x.h[i][0])
+                        m.add(a <= 1-x.h[i][0])
+                    m.add(sum(extra) <= slack)
+                    m.add(sum(zero) <= 2)
+                    m.add_at_most_one(begins_home)
+                    m.add_at_most_one(begins_away)
+        if monotonic() >= until:
+            return cp.UNKNOWN
+        # Przy trudniejszym pułapie dajemy drugiej próbie dodatkowe
+        # implikacje. Potrafią przyspieszyć propagację po permutacji drużyn.
+        retry = x.n >= 12 and x.n % 2 == 0 and not template and until-monotonic() > 0.7
+        s = engine((until-monotonic()) * (0.50 if retry else 1))
+        status = s.solve(m)
+        if retry and status == cp.UNKNOWN and until - monotonic() > 0.1:
+            fixed = {}
+            for pick in x.d.get("tv_picks", []):
+                i, j = map(x.idx.get, pick["teams"])
+                t = (pick["round"]-1) % x.r
+                fixed[i, t], fixed[j, t] = j, i
+            for i, j in x.pairs:
+                # Para musi mieć przeciwne role przynajmniej w jednym
+                # terminie, którego TV nie zajęła innym spotkaniem.
+                witness = []
+                for t in range(x.r):
+                    if fixed.get((i, t), j) != j or fixed.get((j, t), i) != i:
+                        continue
+                    u = m.new_bool_var("")
+                    m.add(x.h[i][t] != x.h[j][t]).only_enforce_if(u)
+                    m.add(x.h[i][t] == x.h[j][t]).only_enforce_if(~u)
+                    witness.append(u)
+                m.add_bool_or(witness)
+            if monotonic() < until:
+                s = engine(until-monotonic(), seed=13)
+                status = s.solve(m)
+        if status in SUCCESS:
+            self.consider(x.extract(s.value))
+        return status
+
+    def retry_order(self, until, slack, teams):
+        # Kolejność tworzenia zmiennych zmienia przebieg przeszukiwania.
+        # Ten sam pułap i ten sam zbiór reguł, niezależny model.
+        alternate = Quality(Season(dict(self.x.d, teams=teams)), self.publish)
+        alternate.best = self.best
+        alternate.prepare()
+        status = alternate.target(until, slack)
+        if alternate.matches is not None:
+            self.best = alternate.best
+            self.matches = alternate.matches
+        return status
+
+    def forced_breaks(self):
+        """Każda zmiana fazy naprzemiennej między ustalonymi rolami wymusza przerwę."""
+        x = self.x
+        phases = [[] for _ in x.names]
+
+        def record(team, number, home):
+            leg, t = divmod(number - 1, x.r)
+            phases[x.idx[team]].append((t, (int(home) + t + leg) % 2))
+
+        for pick in x.d.get("tv_picks", []):
+            if pick.get("home") is not None:
+                for team in pick["teams"]:
+                    record(team, pick["round"], team == pick["home"])
+        for field in ("home_required", "home_forbidden"):
+            for rule in x.d.get(field, []):
+                for number in rule["rounds"]:
+                    record(rule["team"], number, field == "home_required")
+
+        bounds = []
+        for row in phases:
+            row.sort()
+            bounds.append(sum(a[1] != b[1] for a, b in zip(row, row[1:])))
+        return bounds
+
+    def minimum_slack(self):
+        """Nadwyżka wymuszona przez role względem granicy ligi parzystej."""
+        if "K3" not in self.x.scored or self.x.n % 2:
+            return 0
+        bounds = self.forced_breaks()
+        # Co najwyżej dwa kluby mogą mieć zero przerw. Pozostałe
+        # płacą za co najmniej jedną, nawet przy braku ustalonych ról.
+        required = [max(1, count) for count in bounds]
+        if self.x.legs == 2:
+            required = [2 * count + count % 2 for count in required]
+        lower = sum(required) - min(2, bounds.count(0)) * self.scale
+        return lower + lower % 2 - self.minimum
+
+    def bounded_start(self, until, short_budget=False):
+        """Szukaj pierwszego terminarza z limitem przerw na klub w jesieni."""
+        self.prepare()
+        bounds = self.forced_breaks()
+        # Najpierw próbujemy jednej przerwy na klub. W pośrednim
+        # wariancie drugą dopuszczamy tylko tam, gdzie ustalone role
+        # wymuszają już przynajmniej jedną. Żaden limit nie może zejść
+        # poniżej wymuszonej liczby przerw danego klubu.
+        attempts = []
+        if not short_budget:
+            attempts.append(([1] * self.x.n, 0.27, False))
+        if until - monotonic() >= 1.65 and 0 in bounds and any(bounds):
+            attempts.append(([2 if bound else 1 for bound in bounds], 0.42, True))
+        # Pozostały czas oddaj limitowi 2. Limit 3 sprawdzamy tylko wtedy,
+        # gdy poprzednia próba skończyła się wcześniej, np. po dowodzie.
+        attempts.append(([2] * self.x.n, 1.0, False))
+        attempts.append(([3] * self.x.n, 1.0, True))
+        for limits, fraction, fast_presolve in attempts:
+            if monotonic() >= until:
+                break
+            model = self.x.model.clone()
+            for row, bound, limit in zip(self.first, bounds, limits):
+                model.add(sum(row) <= max(limit, bound))
+            remaining = until - monotonic()
+            solver = engine(remaining * fraction)
+            solver.parameters.cp_model_probing_level = 0
+            # K3: przy luźniejszym limicie w dużej lidze kolejne przebiegi
+            # presolve zabierają sporą część czasu na pierwszy terminarz.
+            if self.x.n >= 16 and fast_presolve:
+                solver.parameters.max_presolve_iterations = 1
+            if solver.solve(model) in SUCCESS:
+                self.consider(self.x.extract(solver.value))
+                return True
+        return False
+
+    def improve(self, end):
+        if self.best[0] == 0 or monotonic() >= end:
+            return
+        if not self.prepared:
+            self.prepare()
+        x = self.x
+        floor = self.minimum_slack()
+        if self.best[0] <= floor:
+            return
+        if floor == 0 and self.minimize and x.n >= 12 and x.n % 2 == 0 and "K6" not in self.want:
+            self.target(min(end, monotonic()+min(1.2, 0.14*(end-monotonic()))), template=True)
+        if self.best[0] == 0 or monotonic() >= end:
+            return
+        if self.minimize and x.n % 2 == 0:
+            # Na granicy dwóch kolejek jest tyle samo HH co AA, więc suma
+            # przerw całego sezonu jest parzysta. Zwiększamy limit o dwa.
+            budget = end-monotonic()
+            probe_end = monotonic() + 0.6*budget
+            step = min(4.0 if x.n >= 12 else 0.65, 0.115*budget)
+            # W dużych ligach samo uproszczenie modelu potrafi zużyć
+            # większość krótkiej próby, zanim zacznie się przeszukiwanie.
+            if "K3" in x.scored:
+                step = 0.26 * budget
+            complete = True
+            for slack in range(floor, floor + 14, 2):
+                if monotonic() >= probe_end or slack >= self.best[0]:
+                    break
+                st = self.target(min(probe_end, monotonic()+step), slack=slack)
+                if st == cp.UNKNOWN and "K3" in x.scored:
+                    teams = x.names.copy()
+                    Random(42).shuffle(teams)
+                    for order in (teams, x.names[::-1]):
+                        if probe_end - monotonic() < 1:
+                            break
+                        st = self.retry_order(min(probe_end, monotonic() + 2.9), slack, order)
+                        if st != cp.UNKNOWN:
+                            break
+                if st in SUCCESS:
+                    # Poniżej najmniejszej kary warto najpierw spełnić
+                    # wszystkie warunki binarne. Dalsze próby nic nie dadzą.
+                    missed = min(self.bonus.values(), default=float("inf")) * self.scale
+                    if complete and self.best[0] <= missed:
+                        return
+                    break
+                if st != cp.INFEASIBLE:
+                    complete = False
+        else:
+            self.target(min(end, monotonic()+0.30*(end-monotonic())))
+        if self.best[0] == 0 or monotonic() >= end:
+            return
+
+        m = x.model
+        m.add(self.loss < self.best[0])
+        m.minimize(self.loss)
+        quality = self
+
+        class Incumbent(cp.CpSolverSolutionCallback):
+            def on_solution_callback(self):
+                quality.consider(x.extract(self.value))
+                if quality.best[0] == 0:
+                    self.stop_search()
+
+        s = engine(end-monotonic(), workers=2)
+        s.solve(m, Incumbent())
+
+
+def rotation(data, until, flip_pivot):
+    """Dopasuj kluby do pozycji w terminarzu kołowym z minimalną liczbą przerw."""
+    teams = data["teams"]
+    n = len(teams)
+    odd = n % 2
+    r = n - 1 + odd
+    model = cp.CpModel()
+    position = {team: model.new_int_var(0, n-1, "") for team in teams}
+    model.add_all_different(list(position.values()))
+    pivot = {}
+    for team, pos in position.items():
+        fixed = model.new_bool_var("")
+        pivot[team] = fixed
+        model.add(pos == r).only_enforce_if(fixed)
+        model.add(pos != r).only_enforce_if(~fixed)
+
+    # Pozycja r jest nieruchoma. W nieparzystej lidze zastępuje ją pauza.
+    # Pozostałe pozycje tworzą pary t+d i t-d modulo r.
+    pattern = []
+    homes = []
+    reverse = model.new_bool_var("")
+    for t in range(r):
+        row = [0] * n
+        for d in range(odd, r // 2 + 1):
+            a, b = (t + d) % r, (t - d) % r if d else r
+            if (d if d else t + flip_pivot) % 2:
+                a, b = b, a
+            row[a] = 1
+            pattern.append((t, a, b))
+        homes.append(row)
+
+    roles = {}
+    def home(team, t):
+        if odd:
+            # Zespół na pozycji t pauzuje w obu rundach niezależnie od reverse.
+            if (team, t) not in roles:
+                leg, index = divmod(t, r)
+                values = [1 - reverse if v != leg else reverse for v in homes[index]]
+                values[index] = 0
+                role = model.new_bool_var("")
+                model.add_element(position[team], values, role)
+                roles[team, t] = role
+            return roles[team, t]
+        if t >= r:
+            return ~home(team, t-r)
+        if (team, t) not in roles:
+            base = model.new_bool_var("")
+            model.add_element(position[team], homes[t], base)
+            role = model.new_bool_var("")
+            model.add_bool_xor([base, reverse, ~role])
+            roles[team, t] = role
+        return roles[team, t]
+
+    dates = {}
+    def date(pair):
+        key = frozenset(pair)
+        if key not in dates:
+            a, b = pair
+            t = model.new_int_var(0, r-1, "")
+            dates[key] = t
+            model.add(t == position[b]).only_enforce_if(pivot[a])
+            model.add(t == position[a]).only_enforce_if(pivot[b])
+            wrap = model.new_int_var(-1, 1, "")
+            model.add(position[a] + position[b] == 2*t + r*wrap).only_enforce_if(
+                [~pivot[a], ~pivot[b]])
+        return dates[key]
+
+    for pick in data.get("tv_picks", []):
+        t = pick["round"] - 1
+        model.add(date(pick["teams"]) == t % r)
+        if pick.get("home") is not None:
+            model.add(home(pick["home"], t) == 1)
+    for field in ("home_required", "home_forbidden"):
+        for rule in data.get(field, []):
+            for t in rule["rounds"]:
+                model.add(home(rule["team"], t-1) == int(field == "home_required"))
+    legs = data.get("legs", 1)
+    for field in ("security_pairs", "security_groups"):
+        for rule in data.get(field, []):
+            for t in range(r * legs):
+                model.add(sum(home(team, t) for team in rule["teams"]) <= rule.get("max_home", 1))
+    for rule in data.get("forbidden_match", []):
+        for t in rule["rounds"]:
+            model.add(date(rule["teams"]) != (t-1) % r)
+    for rule in data.get("separated_matches", []):
+        a, b = map(date, rule["matches"])
+        gap = model.new_int_var(0, r-1, "")
+        model.add_abs_equality(gap, a-b)
+        model.add(gap >= rule["min_gap"])
+        if legs == 2:
+            model.add(gap <= r-rule["min_gap"])
+    solver = engine(until-monotonic())
+    if solver.solve(model) not in SUCCESS:
+        return None
+    names = {solver.value(pos): name for name, pos in position.items()}
+    games = []
+    for leg in range(legs):
+        for t, a, b in pattern:
+            if solver.value(reverse) != leg:
+                a, b = b, a
+            games.append(dict(round=t+1+leg*r, home=names[a], away=names[b]))
+    return games
+
+
+def trade_limits(data, previous, rounds):
+    """Wyklucz niedozwolone terminy przed przeglądem wybranych kolejek."""
+    forbidden = {}
+    for rule in data.get("forbidden_match", []):
+        pair = frozenset(rule["teams"])
+        forbidden.setdefault(pair, set()).update(rule["rounds"])
+
+    # Jeśli tylko jeden mecz może zmienić termin, odstęp daje prosty
+    # zakaz. Przy dwóch ruchomych parach sprawdzamy gotowy przydział.
+    gaps = []
+    for rule in data.get("separated_matches", []):
+        a, b = map(frozenset, rule["matches"])
+        gap = rule["min_gap"]
+        if previous[b] in rounds:
+            a, b = b, a
+        if previous[a] not in rounds:
+            continue
+        if previous[b] in rounds:
+            gaps.append((a, b, gap))
+        else:
+            forbidden.setdefault(a, set()).update(t for t in rounds if abs(t - previous[b]) < gap)
+
+    for field in ("home_required", "home_forbidden"):
+        for t in rounds:
+            clubs = [rule["team"] for rule in data.get(field, []) if t in rule["rounds"]]
+            for a, b in combinations(clubs, 2):
+                forbidden.setdefault(frozenset((a, b)), set()).add(t)
+            if field == "home_required":
+                for club in clubs:
+                    forbidden.setdefault(frozenset((club, None)), set()).add(t)
+    return forbidden, gaps
+
+
+def round_trade(games, picks, rounds, teams, deadline, limits=None):
+    """Przybliż koszt przeniesień w trzech lub czterech kolejkach, pomijając gospodarzy."""
+    # Każdy mecz to krawędź, a kolejne bity oznaczają dostępne terminy.
+    # Dodatkowy wierzchołek reprezentuje pauzę bez kosztu zmiany.
+    dates = {number: 1 << i for i, number in enumerate(rounds)}
+    forced = {frozenset(pick["teams"]): dates[pick["round"]]
+              for pick in picks if pick["round"] in dates}
+    edges = []
+    all_dates = sum(dates.values())
+    free = dict.fromkeys(teams, all_dates)
+    forbidden, gaps = limits or ({}, [])
+
+    def domain(a, b):
+        pair = frozenset((a, b))
+        allowed = forced.get(pair, all_dates)
+        for t in forbidden.get(pair, ()):
+            allowed &= ~dates.get(t, 0)
+        return allowed
+
+    for number, bit in dates.items():
+        absent = set(teams)
+        for home, away in games[number]:
+            absent.difference_update((home, away))
+            edges.append((home, away, bit, domain(home, away)))
+        if absent:
+            free[None] = all_dates
+            club = absent.pop()
+            edges.append((club, None, bit, domain(club, None)))
+
+    best = len(teams) + 1
+    plan = None
+    chosen = []
+    nodes = 0
+
+    def search(todo, cost):
+        nonlocal best, plan, nodes
+        nodes += 1
+        if cost >= best or nodes > 1500 or monotonic() >= deadline:
+            return
+        if not todo:
+            if gaps:
+                assigned = {frozenset((a, b)): t for a, b, t in chosen}
+                if any(abs(assigned[a] - assigned[b]) < gap for a, b, gap in gaps):
+                    return
+            best, plan = cost, chosen.copy()
+            return
+        # Najpierw pary o najmniejszej liczbie dostępnych terminów.
+        priority = float("inf")
+        minimum = cost
+        for edge in todo:
+            a, b, old, allowed = edge
+            mask = free[a] & free[b] & allowed
+            if not mask:
+                return
+            moved = not (mask & old)
+            if moved and b is not None:
+                minimum += 1
+                if minimum >= best:
+                    return
+            score = 2 * mask.bit_count() - moved
+            if score < priority:
+                priority, selected = score, edge
+
+        a, b, old, allowed = selected
+        mask = free[a] & free[b] & allowed
+        rest = todo.copy()
+        rest.remove(selected)
+        while mask:
+            bit = old if mask & old else mask & -mask
+            mask ^= bit
+            free[a] ^= bit
+            free[b] ^= bit
+            chosen.append((a, b, rounds[bit.bit_length()-1]))
+            search(rest, cost + int(bit != old and b is not None))
+            chosen.pop()
+            free[a] ^= bit
+            free[b] ^= bit
+
+    search(edges, 0)
+    return best, plan
+
+
+def repair_options(data, affected, options, deadline):
+    """Uszereguj dodatkowe terminy i zachowaj najtańszy znaleziony układ par."""
+    if len(affected) not in (2, 3) or not options or min(affected) <= data["played_rounds"]:
+        return options, None
+    schedules = {}
+    previous = {}
+    for game in data["previous_schedule"]:
+        previous[frozenset((game["home"], game["away"]))] = game["round"]
+        schedules.setdefault(game["round"], []).append((game["home"], game["away"]))
+    costs = {}
+    best = None
+    for extra in options:
+        rounds = sorted(affected | {extra})
+        limits = trade_limits(data, previous, rounds)
+        cost, plan = round_trade(schedules, data["tv_picks"], rounds, data["teams"], deadline, limits)
+        costs[extra] = cost
+        if plan and (best is None or cost < costs[best[0]]):
+            best = extra, plan
+    return sorted(options, key=costs.get), best
+
+
+def repair_hosts(data):
+    """Przy stałych terminach szukaj naprawy z dowodem minimalności."""
+    picks = data.get("tv_picks", []) + data.get("new_tv_picks", [])
+    dates = {frozenset((g["home"], g["away"])): g["round"]
+             for g in data["previous_schedule"]}
+    if any(dates.get(frozenset(p["teams"])) != p["round"] for p in picks):
+        return None
+    required = {(pick["round"], pick["home"]) for pick in picks
+                if pick.get("home") is not None}
+    required.update((r, rule["team"]) for rule in data.get("home_required", [])
+                    for r in rule["rounds"])
+    blocked = {(r, rule["team"]) for rule in data.get("home_forbidden", [])
+               for r in rule["rounds"]}
+    games = []
+    for game in data["previous_schedule"]:
+        r, home, away = game["round"], game["home"], game["away"]
+        if (r, home) in blocked or (r, away) in required:
+            home, away = away, home
+        games.append(dict(round=r, home=home, away=away))
+    # Każdy odwrócony mecz musiał zmienić termin lub gospodarza.
+    # Jeśli taki zestaw wystarcza, liczba zmian jest optymalna.
+    try:
+        metrics = validate(data, games)
+    except ValueError:
+        # Gdy trzeba zmienić dokładnie jedną wskazaną parę, jedyną
+        # naprawą o koszcie 1 jest jej odwrócenie (kolejki są pełne).
+        # Jeśli to zawiodło, każda poprawna naprawa za 2 jest optymalna.
+        forced = [g for g, old in zip(games, data["previous_schedule"])
+                  if g["home"] != old["home"]]
+        if len(forced) != 1 or forced[0]["round"] <= data["played_rounds"]:
+            return None
+        target = forced[0]
+        clubs = {target["home"], target["away"]}
+        # Dodatkowa zamiana blisko wymuszonej może przerwać serię H6.
+        for game in games:
+            distance = abs(game["round"] - target["round"])
+            if not 0 < distance <= data.get("max_streak", 3):
+                continue
+            if game["round"] <= data["played_rounds"] or clubs.isdisjoint((game["home"], game["away"])):
+                continue
+            game["home"], game["away"] = game["away"], game["home"]
+            try:
+                metrics = validate(data, games)
+                break
+            except ValueError:
+                game["home"], game["away"] = game["away"], game["home"]
+        else:
+            return None
+    games.sort(key=lambda game: game["round"])
+    return dict(status="FEASIBLE", matches=games,
+                penalties={"breaks": metrics["breaks"]}, conflict=[])
+
+
+def repair(data, end, publish):
+    """K23. Zamroź historię i maksymalizuj liczbę zachowanych spotkań."""
+    updated = dict(data, tv_picks=data.get("tv_picks", []) + data.get("new_tv_picks", []))
+    direct = repair_hosts(data)
+    if direct:
+        publish(direct)
+        return
+    season = Season(updated)
+    model = season.model
+    for gate in season.gates.values():
+        model.add(gate == 1)
+    changes = []
+    # Zmiany gospodarzy są możliwe we wszystkich przyszłych kolejkach.
+    picks = data.get("new_tv_picks", [])
+    moved = {frozenset(pick["teams"]) for pick in picks}
+    affected = {pick["round"] for pick in picks}
+    affected.update(game["round"] for game in data["previous_schedule"]
+                    if frozenset((game["home"], game["away"])) in moved)
+    outside = []
+    selected = {name for pick in picks for name in pick["teams"]}
+    unrelated = []
+    for game in data["previous_schedule"]:
+        t = game["round"] - 1
+        home = season.idx[game["home"]]
+        slot = season.pair([game["home"], game["away"]])[t]
+        host = season.h[home][t]
+        if t < data["played_rounds"]:
+            model.add(slot == 1)
+            model.add(host == 1)
+        else:
+            changed = model.new_bool_var("")
+            model.add_bool_and([slot, host]).only_enforce_if(~changed)
+            model.add_bool_or([~slot, ~host, ~changed])
+            model.add_hint(slot, 1)
+            model.add_hint(host, 1)
+            changes.append(changed)
+            if game["round"] not in affected:
+                outside.append((game["round"], slot))
+                if game["home"] not in selected and game["away"] not in selected:
+                    unrelated.append(slot)
+    model.minimize(sum(changes))
+
+    best = len(changes) + 1
+
+    class RepairResult(cp.CpSolverSolutionCallback):
+        def on_solution_callback(self):
+            nonlocal best
+            if self.objective_value >= best:
+                return
+            games = season.extract(self.value)
+            best = int(self.objective_value)
+            metrics = validate(data, games)
+            publish(dict(status="FEASIBLE", matches=games,
+                         penalties={"breaks": metrics["breaks"]}, conflict=[]))
+
+    remaining = end - monotonic()
+    options = sorted({number for number, _ in outside})
+    if remaining > 1 and outside:
+        options, trade = repair_options(updated, affected, options,
+                                        monotonic() + min(0.12, remaining * 0.05))
+        if trade:
+            extra, plan = trade
+            fixed = model.clone()
+            fixed.add_bool_and([slot for number, slot in outside if number != extra])
+            for a, b, number in plan:
+                if b is not None:
+                    fixed.add(season.pair([a, b])[number-1] == 1)
+            probe = engine(min(0.32, remaining * 0.12))
+            # Każda zmiana kosztuje jeden punkt. Szukamy grup meczów,
+            # których nie da się jednocześnie zachować w starej postaci.
+            probe.parameters.optimize_with_core = True
+            probe.solve(fixed, RepairResult())
+
+        if best > 5 and monotonic() < end:
+            # Gdy plan zawodzi, wróć do samych terminów TV. Po sukcesie
+            # spróbuj innych par w tych samych kolejkach.
+            local = model.clone()
+            extra = options.pop(0) if trade and best <= len(changes) else None
+            local.add_bool_and([slot for number, slot in outside if number != extra])
+            if best <= len(changes):
+                local.add(sum(changes) < best)
+            probe = engine(min(1.0, (end - monotonic()) * 0.18))
+            probe.parameters.optimize_with_core = True
+            probe.solve(local, RepairResult())
+        if best == 0:
+            return
+
+    # Dodatkowa kolejka może skrócić cykl zmian wymuszonych w
+    # terminach TV. Próby lokalne nigdy nie rozstrzygają sprzeczności.
+    remaining = end - monotonic()
+    if season.n >= 20 and affected and remaining > 2:
+        cutoff = monotonic() + min(2.3, remaining * 0.48)
+        for extra in options:
+            if monotonic() >= cutoff or best <= 5:
+                break
+            local = model.clone()
+            local.add_bool_and([slot for number, slot in outside if number != extra])
+            local.add(sum(changes) < best)
+            probe = engine(min(0.18, cutoff - monotonic()))
+            probe.parameters.cp_model_probing_level = 0
+            probe.solve(local, RepairResult())
+
+    # Po próbach ograniczających kolejki dopuść zmiany w dowolnej
+    # przyszłej kolejce dla drużyn objętych nowymi transmisjami.
+    remaining = end - monotonic()
+    if selected and unrelated and season.n >= 20 and remaining > 1 and best > 5:
+        local = model.clone()
+        local.add_bool_and(unrelated)
+        local.add(sum(changes) < best)
+        probe = engine(min(1.0, remaining * 0.3))
+        probe.parameters.cp_model_probing_level = 0
+        probe.solve(local, RepairResult())
+
+    # Przy zapisanej odpowiedzi dowód niewykonalności oznacza jedynie,
+    # że nie istnieje lepsza naprawa.
+    has_result = best <= len(changes)
+    if has_result:
+        model.add(sum(changes) < best)
+    solver = engine(end - monotonic(), workers=2)
+    solver.parameters.linearization_level = 2
+    if solver.solve(model, RepairResult()) == cp.INFEASIBLE and not has_result:
+        publish({"status": "INFEASIBLE_PROVEN"})
+
+
+def time_budget(data):
+    scored = data.get("scored", [])
+    if data.get("mode") == "in_season" or "K23" in scored:
+        return 17.0
+    if {"K3", "K4"}.intersection(scored):
+        return 18.5
+    return 9.1 if len(data["teams"]) <= 8 else 55
+
+
+def solve(data, seconds=None, on_result=None):
+    n = len(data["teams"])
+    if seconds is None:
+        seconds = time_budget(data)
+    end = monotonic()+seconds
+    result = {"status": "UNKNOWN"}
+
+    def publish(answer):
+        nonlocal result
+        result = answer
+        if on_result:
+            on_result(answer)
+
+    if n % 2 and not data.get("allow_byes", False):
+        publish({"status": "INVALID_INPUT", "reason": "Nieparzysta liczba drużyn wymaga allow_byes=true (H1)."})
+    elif data.get("mode") == "in_season":
+        if seconds > 0 and data.get("previous_schedule") and data.get("legs", 1) == 1:
+            repair(data, end, publish)
+    elif seconds > 0:
+        streak = data.get("max_streak", 3)
+        mirrored = data.get("legs", 1) == 2
+        even_rotation = (data.get("scored") == ["K3"] and n >= 16 and n % 2 == 0
+                         and streak >= (3 if mirrored else 2))
+        odd_rotation = (data.get("scored") == ["K4"] and n % 2 == 1
+                        and streak >= (2 if mirrored else 1))
+        if even_rotation or odd_rotation:
+            until = monotonic() + min(seconds * 0.12, 1.5)
+            games = rotation(data, until, 0)
+            if even_rotation and not games and monotonic() < until:
+                games = rotation(data, until, 1)
+            if games:
+                stats = validate(data, games)
+                publish(dict(status="FEASIBLE", matches=games,
+                             penalties={"breaks": stats["breaks"]}, conflict=[]))
+                return result
+        season = Season(data)
+        if season.scored == {"K3"} and n % 2 == 0 and end - monotonic() > 2:
+            quality = Quality(season, publish)
+            remaining = end - monotonic()
+            until = monotonic() + min(2.6, 0.45 * remaining)
+            if quality.bounded_start(until, short_budget=remaining < 7):
+                quality.improve(end)
+                return result
+            # Przywróć bramki do wyznaczania konfliktów w pełnym modelu.
+            season = Season(data)
+        games = hard_search(season, end, publish)
+        if games is not None:
+            quality = Quality(season, publish)
+            quality.consider(games)
+            quality.improve(end)
+    return result
+
+
+def main():
+    parser = argparse.ArgumentParser(description="Terminarz PZPN")
+    parser.add_argument("--input", type=Path, required=True)
+    parser.add_argument("--output", type=Path, required=True)
+    parser.add_argument("--seconds", type=float, help="Lokalny limit czasu całego procesu")
+    args = parser.parse_args()
+    data = json.loads(args.input.read_text(encoding="utf-8-sig"))
+    budget = args.seconds if args.seconds is not None else time_budget(data)
+    atomic_save(args.output, {"status": "UNKNOWN"})
+    solve(data, seconds=START+budget-monotonic(), on_result=lambda a: atomic_save(args.output, a))
+
+
+if __name__ == "__main__":
+    main()

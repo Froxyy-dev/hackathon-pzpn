@@ -505,6 +505,41 @@ class Quality:
             self.consider(self.x.extract(probe.value))
         return status
 
+    def paired_start(self, until):
+        """Spróbuj naprzemiennych ról w rozłącznych parach kolejek K3."""
+        x = self.x
+        phases = self.fixed_phases()
+        bounds = self.forced_breaks()
+        if max(bounds) > 1:
+            return False
+        # Dodatkowa przerwa w klubach o najmniejszej liczbie wymuszeń
+        # daje więcej możliwości dobrania rywali w swobodnych terminach.
+        order = sorted(range(x.n), key=lambda i: (bounds[i], len(phases[i])))
+        flexible = set(order[:x.n//4])
+        # Nieparzysta liczba kolejek zostawia jedną bez pary na końcu
+        # lub na początku. Obie próby dzielą jeden budżet czasu.
+        for offset in (0, 1):
+            if monotonic() >= until:
+                break
+            if any(t % 2 == offset and u == t+1 and a != b for row in phases
+                   for (t, a), (u, b) in zip(row, row[1:])):
+                continue
+            if not self.prepared:
+                self.prepare()
+            model = x.model.clone()
+            for i, row in enumerate(self.first):
+                model.add(sum(row) <= 1 + (i in flexible))
+                model.add_bool_and([~v for v in row[offset::2]])
+            model.minimize(sum(self.counts))
+            probe = engine(until-monotonic())
+            probe.parameters.cp_model_probing_level = 0
+            probe.parameters.max_presolve_iterations = 1
+            probe.parameters.stop_after_first_solution = True
+            if probe.solve(model) in SUCCESS:
+                self.consider(x.extract(probe.value))
+                return True
+        return False
+
     def bounded_start(self, until, short_budget=False):
         """Szukaj pierwszego terminarza z limitem przerw na klub w jesieni."""
         if not self.prepared:
@@ -2622,6 +2657,11 @@ def solve(data, seconds=None, on_result=None):
                 if status == cp.OPTIMAL:
                     return result
                 if status == cp.FEASIBLE:
+                    quality.improve(end)
+                    return result
+                remaining = end-monotonic()
+            if not initial and n >= 16 and len(fixed) < 3*n and remaining > 5:
+                if quality.paired_start(min(end-3, monotonic()+1.45)):
                     quality.improve(end)
                     return result
                 remaining = end-monotonic()

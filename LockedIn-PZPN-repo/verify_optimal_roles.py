@@ -10,7 +10,7 @@ from verify_fresh import circle
 from verify_generalization import measure
 
 
-def optimal(n, seed, legs, broadcasts):
+def optimal(n, seed, legs, broadcasts, *, reverse=False):
     rng = Random(seed)
     teams = [f"Klub {i}" for i in rng.sample(range(10000), n)]
     # Koło daje jedynie role. Pary wyznacza osobny problem pokrycia dokładnego.
@@ -36,7 +36,7 @@ def optimal(n, seed, legs, broadcasts):
     probe = cp.CpSolver()
     probe.parameters.num_search_workers = 1
     probe.parameters.random_seed = seed
-    probe.parameters.max_time_in_seconds = 5
+    probe.parameters.max_time_in_seconds = 15
     probe.parameters.linearization_level = 0
     probe.parameters.cp_model_probing_level = 0
     status = probe.solve(model)
@@ -53,6 +53,11 @@ def optimal(n, seed, legs, broadcasts):
         if rng.random() < .5:
             pick["home"] = g["home"]
         data["tv_picks"].append(pick)
+    if reverse:
+        # Zmiana kierunku całego sezonu zachowuje lustro i liczbę przerw.
+        # Sprawdza też terminarze z pojedynczą kolejką na początku.
+        for item in games + data["tv_picks"]:
+            item["round"] = legs*(n-1)+1-item["round"]
     # Tylko dwa kluby mogą grać idealnie naprzemiennie. W lustrze zespół
     # z jedną przerwą jesienią ma również przerwę na styku obu rund.
     assert measure(data, games) == (n-2)*(3 if legs == 2 else 1)
@@ -68,11 +73,12 @@ if __name__ == "__main__":
     cli.add_argument("--size", type=int, choices=(16, 20, 24), default=24)
     cli.add_argument("--seconds", type=float, default=6)
     cli.add_argument("--feed", action="store_true")
+    cli.add_argument("--reverse", action="store_true")
     args = cli.parse_args()
     failures = 0
     for seed in range(args.start, args.start+args.count):
         legs = 1 + (seed % 2 ^ seed // 4 % 2)
-        data, games = optimal(args.size, seed, legs, args.size*(1+seed%4))
+        data, games = optimal(args.size, seed, legs, args.size*(1+seed%4), reverse=args.reverse)
         ref = measure(data, games)
         try:
             first, value, last = trial(solve, data, args.seconds)
@@ -85,6 +91,7 @@ if __name__ == "__main__":
         print(seed, legs, note, flush=True)
         if args.feed and keep:
             from feed_cases import enqueue
-            enqueue(data, games, "optimal_roles_mixed", seed,
+            family = "optimal_roles_reverse" if args.reverse else "optimal_roles_mixed"
+            enqueue(data, games, family, seed,
                     "Niezależne skojarzenia przy minimalnej liczbie przerw i transmisjach TV.", note)
     raise SystemExit(int(failures > 0))

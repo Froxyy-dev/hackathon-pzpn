@@ -25,6 +25,39 @@ def tv(key, r, a, b, home=None):
 
 
 class SolverTests(unittest.TestCase):
+    def test_paired_start_handles_both_ends_and_mirror(self):
+        from verify_fresh import circle
+
+        teams = list("ABCDEFGH")
+        for legs in (1, 2):
+            for reverse in (False, True):
+                games = circle(teams, legs)
+                if reverse:
+                    for g in games:
+                        g["round"] = 7*legs+1-g["round"]
+                picks = [tv(str(i), g["round"], g["home"], g["away"], g["home"])
+                         for i, g in enumerate(games)]
+                data = case(scored=["K3"], legs=legs, tv_picks=picks)
+                answers = []
+                quality = Quality(Season(data), answers.append)
+                self.assertTrue(quality.paired_start(monotonic()+1))
+                self.assertEqual(len(answers), 1)
+                cost = validate(data, answers[0]["matches"])["breaks"]
+                self.assertEqual(cost, 6 if legs == 1 else 18)
+
+    def test_paired_failure_leaves_unrestricted_season_available(self):
+        # A ma dwie kolejki u siebie, a B dwie następne z przesunięciem
+        # o jeden. Żaden z dwóch podziałów na pary nie może się udać.
+        data = case(scored=["K3"], home_required=[
+            dict(id="a", team="A", rounds=[1, 2]),
+            dict(id="b", team="B", rounds=[2, 3])])
+        answers = []
+        quality = Quality(Season(data), answers.append)
+        self.assertFalse(quality.paired_start(monotonic()+1))
+        self.assertEqual(answers, [])
+        self.assertTrue(quality.bounded_start(monotonic()+2))
+        validate(data, answers[0]["matches"])
+
     def test_repair_includes_unplayable_dates_outside_tv(self):
         from solver import repair_rounds
         from verify_fresh import circle

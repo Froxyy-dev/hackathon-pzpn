@@ -314,20 +314,46 @@ class SolverTests(unittest.TestCase):
     def test_stadium_preferences_fold_return_dates_without_removing_byes(self):
         from itertools import combinations
         import numpy as np
-        from solver.matchings import stadium_preferences
+        from solver.matchings import stadium_preferences, matching_layers
 
         data = case(teams=list("ABCDE"), legs=2, allow_byes=True,
                     home_forbidden=[dict(team="A", rounds=[6])],
                     home_required=[dict(team="B", rounds=[6])])
         pairs = list(combinations(range(6), 2))
-        together, away = [x.reshape(5, -1) for x in stadium_preferences(data, pairs)]
-        self.assertTrue(np.all(together > 0) and np.all(away > 0))
-        self.assertLess(away[0, pairs.index((0, 5))], 1)
-        self.assertEqual(away[0, pairs.index((0, 1))], 1)
-        self.assertGreater(together[0, pairs.index((0, 1))], 1)
-        self.assertTrue(np.all(together[1:] == 1))
-        self.assertTrue(np.all(away[1:] == 1))
-        self.assertEqual(stadium_preferences(case(), pairs), ())
+        layers = matching_layers(5, pairs, [()] * len(pairs), monotonic()+2)
+        variants = stadium_preferences(data, pairs, layers)
+        together, away, neutral, mild, closed = [x.reshape(5, -1) for x in variants]
+        self.assertTrue(all(np.all(w > 0) for w in variants))
+        bye = pairs.index((0, 5))
+        match = pairs.index((0, 1))
+        self.assertLess(away[0, bye], mild[0, bye])
+        self.assertLess(mild[0, bye], 1)
+        self.assertEqual(neutral[0, bye], 1)
+        self.assertGreater(closed[0, bye], 1)
+        self.assertEqual(away[0, match], 1)
+        for weights in (together, neutral, mild, closed):
+            self.assertGreater(weights[0, match], 1)
+            self.assertTrue(np.all(weights[1:] == 1))
+        self.assertEqual(stadium_preferences(case(), pairs, layers), ())
+
+    def test_stadium_restarts_skip_unchanged_matching_weights(self):
+        from itertools import combinations
+        import numpy as np
+        from solver.matchings import stadium_preferences
+
+        data = case(teams=list("ABCDE"), allow_byes=True,
+                    home_forbidden=[dict(team="A", rounds=[1])],
+                    home_required=[dict(team="B", rounds=[1])])
+        pairs = list(combinations(range(6), 2))
+        # Tylko krawędzie występujące w grafie mają wpływ na obliczenia.
+        for pair, count in [((0, 1), 1), ((0, 5), 1), ((2, 5), 0)]:
+            edge = pairs.index(pair)
+            layers = [(None, None, np.array([edge, edge]))]
+            variants = stadium_preferences(data, pairs, layers)
+            self.assertEqual(len(variants), count)
+            for weights in variants:
+                self.assertNotEqual(weights[edge], 1)
+                self.assertEqual(np.count_nonzero(weights != 1), 1)
 
     def test_stadium_preferences_allow_forced_byes_at_closed_stadiums(self):
         from solver.matchings import restricted_schedule

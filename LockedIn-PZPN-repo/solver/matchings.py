@@ -305,15 +305,15 @@ def try_byes(n, pairs, banned, byes, until, *, data=None):
     # W większych ligach najpierw ważymy skojarzenia, bo sam CP-SAT
     # rzadko uzgadnia wszystkie kolejki w czasie tej próby.
     if n > 17:
-        preferences = stadium_preferences(data, pairs) if data else ()
+        preferences = stadium_preferences(data, pairs, layers) if data else ()
         dates = likely_dates(n, pairs, layers, until, preferences=preferences)
         if dates:
             return dates
     return supported_dates(n, pairs, layers, until)
 
 
-def stadium_preferences(data, pairs):
-    """Dwie próby dla K4. Żadna nie wyklucza legalnej pauzy."""
+def stadium_preferences(data, pairs, layers):
+    """Zmieniaj wagi meczów i pauz wyłącznie w dostępnych skojarzeniach."""
     import numpy as np
 
     if not data.get("home_forbidden"):
@@ -327,11 +327,32 @@ def stadium_preferences(data, pairs):
             for day in rule["rounds"]:
                 fixed[(day-1) % n, clubs[rule["team"]]] = True
 
+    # Ten sam mecz może występować w wielu gałęziach grafu kolejki.
+    # Interesuje nas, czy występuje w przynajmniej jednej z nich.
+    active = np.zeros(n * len(pairs), dtype=bool)
+    for _, _, edges in layers:
+        active[edges] = True
+    active = active.reshape(n, -1)
+
     a, b = np.asarray(pairs).T
-    # Wymóg gry u siebie już wykluczył pauzę w restrict_stadium_dates.
-    # Przy zakazie spróbujmy częściej wybrać mecz wyjazdowy.
-    prefer_game = np.where(fixed[:, a] & (b == n), 0.05, 1.0)
-    # Dwie narzucone role w tej samej kolejce są zgodne, bo filtr dat
-    # usunął wcześniej mecze dwóch gospodarzy lub dwóch gości.
-    paired = np.where(fixed[:, a] & fixed[:, b], 2.0, prefer_game)
-    return paired.ravel(), prefer_game.ravel()
+    # Wymóg gry u siebie wyklucza pauzę już w restrict_stadium_dates.
+    # Przy zakazie klub może wyjechać albo pauzować.
+    bye = active & fixed[:, a] & (b == n)
+    # Pozostałe mecze dwóch klubów z ustalonymi rolami mają zgodne role.
+    paired = active & fixed[:, a] & fixed[:, b]
+    if not paired.any():
+        return (np.where(bye, 0.05, 1.).ravel(),) if bye.any() else ()
+    pair_weights = np.where(paired, 2., 1.)
+    if not bye.any():
+        return (pair_weights.ravel(),)
+
+    # Zakaz gry u siebie może również wynikać z zaplanowanej pauzy.
+    # Po dwóch próbach preferujących wyjazd sprawdzamy neutralną pauzę,
+    # a następnie słabszą preferencję wyjazdu i preferencję pauzy.
+    return (
+        np.where(bye, 0.05, pair_weights).ravel(),
+        np.where(bye, 0.05, 1.).ravel(),
+        pair_weights.ravel(),
+        np.where(bye, 0.5, pair_weights).ravel(),
+        np.where(bye, 2., pair_weights).ravel(),
+    )

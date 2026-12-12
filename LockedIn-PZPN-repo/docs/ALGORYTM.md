@@ -152,3 +152,19 @@ Dla dwóch kolejnych ról zmienna kosztu równa zero wymaga zmiany roli. Minimal
 Przed CP-SAT funkcja `opponent_conflict` rozpatruje każdy klub osobno. Po lewej stronie grafu są kolejki, po prawej rywale oraz jedna pauza dla nieparzystej ligi. Transmisje, zakazane terminy par i wymuszone role eliminują krawędzie. Rewanże sprowadzamy do terminów pierwszej rundy z zamianą gospodarza i gościa. Zakaz gry u siebie pozwala na pauzę, natomiast obowiązek gry u siebie ją wyklucza.
 
 Jeżeli nie ma skojarzenia pełnego, zbiory osiągalne po ostatniej nieudanej próbie powiększenia skojarzenia dają dowód z twierdzenia Halla. Zwracamy ID blokad wystarczających do wykazania braku terminarza. Znalezienie skojarzeń dla wszystkich klubów jest tylko warunkiem koniecznym. Przypisania różnych klubów mogą się wzajemnie wykluczać.
+
+## Pojemność grup w K3 i K4
+
+Czasami każdy klub z osobna może zmieścić wszystkich rywali w dostępnych terminach, ale całej grupie brakuje miejsca. Przykładowo 13 klubów musi rozegrać między sobą 78 meczów. W 12 kolejkach zmieści się najwyżej 12 × 6 = 72, bo w każdej kolejce przynajmniej jeden klub z grupy pozostaje bez partnera z tej grupy.
+
+Funkcja `overfull_conflict` sprowadza rewanże do pierwszej rundy i zapisuje dopuszczalne kolejki każdej ograniczonej pary jako maskę bitową. Kandydatami na zbiór dat Q są maski pojedynczych par oraz sumy zbiorów terminów ograniczonych par danego klubu. Krawędzią grafu jest każda para, która musi zagrać w Q. Po odrzuceniu wierzchołków o stopniu co najwyżej ⌊|Q|/2⌋ sprawdzamy każdą pozostałą spójną składową S. Dowodem jest wyłącznie nierówność
+
+    liczba krawędzi w S > |Q| × ⌊|S|/2⌋
+
+Zwracamy identyfikatory reguł ograniczających te krawędzie. Dobór Q i S jest heurystyczny i może przeoczyć konflikt. Wtedy wyszukiwanie trwa dalej.
+
+### Konstrukcja dla dwóch grup
+
+Jeżeli ograniczenia skupiają kompletny podgraf w odpowiedniej liczbie kolejek, `split_schedule` próbuje podzielić ligę na dwie grupy po h = ⌈n/2⌉ klubów. W nieparzystej lidze dodatkowy fikcyjny klub oznacza pauzę. Przy parzystym h dopuszczamy uzupełnienie grupy h−1 klubów o jeden klub. Mecze wewnętrzne układamy metodą kołową w h−1 kolejkach dla parzystego h lub w h kolejkach dla nieparzystego h. W drugim przypadku dwa kluby bez pary grają ze sobą. Pozostałe mecze między grupami wyznaczają cykliczne przesunięcia.
+
+Najpierw sprawdzamy ustalony wzór gospodarzy i jego pełne odwrócenie. Potem przy stałych terminach CP-SAT może dobrać role, używając jednej zmiennej logicznej na parę. Każdy kandydat przechodzi pełną walidację. W K3 zachowujemy pierwszy poprawny wynik przed dalszą minimalizacją przerw. W K4 wystarcza poprawny plan. Porażka konstrukcji uruchamia pozostałe metody.

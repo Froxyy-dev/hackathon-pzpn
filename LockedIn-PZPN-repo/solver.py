@@ -565,43 +565,7 @@ class Quality:
 
     def reorient(self, games, until):
         """Parzyste K3. Przy ustalonych datach jeden bit wybiera gospodarza pary."""
-        x = self.x
-        model = cp.CpModel()
-        roles = {a: [None] * x.r for a in x.names}
-        fixtures = []
-        for game in games:
-            t = game["round"] - 1
-            if t >= x.r:
-                continue
-            a, b = game["home"], game["away"]
-            keep = model.new_bool_var("")
-            roles[a][t], roles[b][t] = keep, ~keep
-            fixtures.append((t, a, b, keep))
-        costs = []
-        for row in roles.values():
-            if x.legs == 2:
-                row.extend([~v for v in row])
-            limit_runs(model, row, x.d.get("max_streak", 3))
-            # Przerwa jesienią powtarza się w rewanżach. Styk liczymy raz.
-            for t in range(1, x.r+x.legs-1):
-                cost = model.new_bool_var("")
-                model.add(row[t-1] != row[t]).only_enforce_if(~cost)
-                costs.append(cost * (x.legs if t < x.r else 1))
-        role_rules(model, x.d, roles)
-        model.minimize(sum(costs))
-        probe = engine(until-monotonic())
-        probe.parameters.cp_model_probing_level = 0
-        probe.parameters.linearization_level = 2
-        if probe.solve(model) not in SUCCESS:
-            return None
-        result = []
-        for t, a, b, keep in fixtures:
-            if not probe.value(keep):
-                a, b = b, a
-            result.append(dict(round=t+1, home=a, away=b))
-        if x.legs == 2:
-            result += [dict(round=g["round"]+x.r, home=g["away"], away=g["home"]) for g in result]
-        return result
+        return orient_dates(self.x.d, games, until, minimize_breaks=True)
 
     def improve(self, end):
         if self.best[0] == 0 or monotonic() >= end:
@@ -1163,6 +1127,53 @@ def role_rules(model, data, roles):
                 model.add(sum(home(a, t) for a in rule["teams"]) <= rule.get("max_home", 1))
 
 
+def orient_dates(data, games, until, *, minimize_breaks=False):
+    """Przy stałych datach dobierz role. Cel liczby przerw stosujemy tylko w parzystej lidze."""
+    teams = data["teams"]
+    r = len(teams) - 1 + len(teams) % 2
+    legs = data.get("legs", 1)
+    model = cp.CpModel()
+    roles = {a: [None] * r for a in teams}
+    fixtures = []
+    for game in games:
+        t = game["round"] - 1
+        if t >= r:
+            continue
+        a, b = game["home"], game["away"]
+        keep = model.new_bool_var("")
+        roles[a][t], roles[b][t] = keep, ~keep
+        fixtures.append((t, a, b, keep))
+    costs = []
+    for row in roles.values():
+        if legs == 2:
+            row.extend([~v if v is not None else None for v in row])
+        limit_runs(model, row, data.get("max_streak", 3))
+        if not minimize_breaks:
+            continue
+        # Przerwa jesienią powtarza się w rewanżach. Styk liczymy raz.
+        for t in range(1, r+legs-1):
+            cost = model.new_bool_var("")
+            model.add(row[t-1] != row[t]).only_enforce_if(~cost)
+            costs.append(cost * (legs if t < r else 1))
+    role_rules(model, data, roles)
+    if minimize_breaks:
+        model.minimize(sum(costs))
+    probe = engine(until-monotonic())
+    probe.parameters.cp_model_probing_level = 0
+    if minimize_breaks:
+        probe.parameters.linearization_level = 2
+    if probe.solve(model) not in SUCCESS:
+        return None
+    result = []
+    for t, a, b, keep in fixtures:
+        if not probe.value(keep):
+            a, b = b, a
+        result.append(dict(round=t+1, home=a, away=b))
+    if legs == 2:
+        result += [dict(round=g["round"]+r, home=g["away"], away=g["home"]) for g in result]
+    return result
+
+
 def orient_plan(data, plan, until):
     """Ustal gospodarzy dla znanych terminów. Jedna zmienna na parę."""
     model = cp.CpModel()
@@ -1609,6 +1620,130 @@ def opponent_conflict(data):
     return None
 
 
+def split_schedule(data, group, mask, until):
+    """Dwie równe grupy. W nieparzystej lidze dodajemy klub oznaczający pauzę."""
+    teams = data["teams"]
+    n = len(teams)
+    h = (n+1)//2
+    r = 2*h-1
+    inside = [t for t in range(r) if mask & (1 << t)]
+    outside = [t for t in range(r) if not mask & (1 << t)]
+    left = [a for a in teams if a in group]
+    right = [a for a in teams if a not in group] + [None]*(n % 2)
+    if len(left) < h:
+        left.append(right.pop(0))
+    fixtures = []
+
+    def add(t, a, b, reverse=False):
+        if a is not None and b is not None:
+            fixtures.append((t, b, a) if reverse else (t, a, b))
+
+    # W grupie nieparzystej po jednym klubie zostaje bez pary.
+    # Te dwa kluby grają ze sobą, co zużywa przesunięcie zero.
+    q = len(inside)
+    for i, t in enumerate(inside):
+        for side in (left, right):
+            for d in range(1, q//2+1):
+                a, b = side[(i+d) % q], side[(i-d) % q]
+                add(t, a, b, d % 2 == 0)
+            if h % 2 == 0:
+                a, b = side[i], side[-1]
+                add(t, a, b, i % 2)
+        if h % 2:
+            add(t, left[i], right[i])
+    for offset, t in enumerate(outside, h % 2):
+        for i, a in enumerate(left):
+            b = right[(i+offset) % h]
+            add(t, a, b, offset % 2)
+
+    games = [dict(round=t+1, home=a, away=b) for t, a, b in fixtures]
+    if data.get("legs", 1) == 2:
+        games += [dict(round=g["round"]+r, home=g["away"], away=g["home"]) for g in games]
+    for attempt in range(3):
+        if attempt == 1:
+            # Odwrócenie wszystkich ról zachowuje długości serii i liczbę przerw.
+            games = [dict(round=g["round"], home=g["away"], away=g["home"]) for g in games]
+        elif attempt == 2:
+            if monotonic() >= until:
+                break
+            games = orient_dates(data, games, until)
+            if not games:
+                break
+        try:
+            validate(data, games)
+        except ValueError:
+            continue
+        return games
+    return None
+
+
+def overfull_conflict(data, blocks=None):
+    """Czy w pewnym zbiorze kolejek trzeba rozegrać za wiele meczów grupy?"""
+    n = len(data["teams"])
+    rounds = n - 1 + n % 2
+    all_dates = (1 << rounds)-1
+    allowed, reasons = {}, {}
+    for field in ("forbidden_match", "tv_picks"):
+        for rule in data.get(field, []):
+            pair = tuple(sorted(rule["teams"]))
+            mask = allowed.get(pair, all_dates)
+            if field == "tv_picks":
+                mask &= 1 << ((rule["round"]-1) % rounds)
+            else:
+                for t in rule["rounds"]:
+                    mask &= ~(1 << ((t-1) % rounds))
+            allowed[pair] = mask
+            reasons.setdefault(pair, []).append(rule["id"])
+
+    # Pary tej samej grupy mogą mieć różne pojedyncze wykluczenia.
+    # Ich wspólny zbiór kolejek często widać dopiero po zebraniu
+    # dopuszczalnych terminów wszystkich ograniczonych meczów klubu.
+    windows = set(allowed.values())
+    by_club = {}
+    for pair, mask in allowed.items():
+        for club in pair:
+            by_club[club] = by_club.get(club, 0) | mask
+    windows.update(by_club.values())
+    for dates in sorted(windows):
+        q = dates.bit_count()
+        # Dla s <= q klubów nawet komplet s(s-1)/2 par mieści się
+        # w q kolejkach pod względem samej liczby meczów.
+        if len(allowed) < q*(q//2):
+            continue
+        graph = {}
+        for (a, b), mask in allowed.items():
+            if mask & ~dates == 0:
+                graph.setdefault(a, set()).add(b)
+                graph.setdefault(b, set()).add(a)
+        # Usuń luźno powiązane kluby, by nie zasłaniały ciasnej grupy.
+        # Tylko jawna nierówność poniżej rozstrzyga niewykonalność.
+        queue = [a for a in graph if len(graph[a]) <= q//2]
+        while queue:
+            a = queue.pop()
+            for b in graph.pop(a):
+                graph[b].remove(a)
+                if len(graph[b]) == q//2:
+                    queue.append(b)
+        while graph:
+            first = next(iter(graph))
+            group, stack = {first}, [first]
+            degree = 0
+            while stack:
+                row = graph.pop(stack.pop())
+                degree += len(row)
+                stack.extend(row-group)
+                group.update(row)
+            half = (n+1)//2
+            if (blocks is not None and q == half-1+half%2 and q <= len(group) <= half
+                    and degree == len(group)*(len(group)-1)):
+                blocks.append((group, dates))
+            if degree//2 > q*(len(group)//2):
+                return sorted({key for (a, b), mask in allowed.items()
+                               if a in group and b in group and mask & ~dates == 0
+                               for key in reasons[a, b]})
+    return None
+
+
 def group_conflict(data):
     """K4. Czy grupa musi zagrać więcej spotkań wewnętrznych niż ma par?"""
     teams = set(data["teams"])
@@ -1670,14 +1805,22 @@ def solve(data, seconds=None, on_result=None):
         even_rotation = (data.get("scored") == ["K3"] and n >= 16 and n % 2 == 0
                          and streak >= (3 if mirrored else 2))
         odd_league = data.get("scored") == ["K4"] and n % 2 == 1
+        blocks = []
         if odd_league or data.get("scored") == ["K3"]:
             conflict = (bye_conflict(data) or group_conflict(data)) if odd_league else None
-            conflict = conflict or opponent_conflict(data)
+            conflict = conflict or opponent_conflict(data) or overfull_conflict(data, blocks)
             if conflict:
                 publish({"status": "INFEASIBLE_PROVEN", "conflict": conflict})
                 return result
+        split = None
+        if blocks:
+            split = split_schedule(data, *blocks[0], min(end, monotonic()+0.12))
+            if split and odd_league:
+                publish(dict(status="FEASIBLE", matches=split,
+                             penalties={"breaks": validate(data, split)["breaks"]}, conflict=[]))
+                return result
         odd_rotation = odd_league and streak >= (2 if mirrored else 1)
-        if even_rotation or odd_rotation:
+        if not split and (even_rotation or odd_rotation):
             until = monotonic() + min(seconds * 0.12, 1.5)
             games = rotation(data, until, 0)
             if even_rotation and not games and monotonic() < until:
@@ -1688,11 +1831,15 @@ def solve(data, seconds=None, on_result=None):
                              penalties={"breaks": stats["breaks"]}, conflict=[]))
                 return result
         season = Season(data)
-        if season.scored == {"K3"} and n % 2 == 0 and end - monotonic() > 2:
+        if season.scored == {"K3"} and n % 2 == 0 and (split or end - monotonic() > 2):
             quality = Quality(season, publish)
+            if split:
+                quality.consider(split)
+                if end - monotonic() <= 2:
+                    return result
             remaining = end - monotonic()
             until = monotonic() + min(2.6, 0.45 * remaining)
-            if quality.bounded_start(until, short_budget=remaining < 7):
+            if quality.bounded_start(until, short_budget=remaining < 7) or split:
                 quality.improve(end)
                 return result
             if len(data.get("tv_picks", [])) >= 3*n and end - monotonic() > 1.6:

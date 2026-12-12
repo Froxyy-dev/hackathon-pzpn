@@ -37,7 +37,7 @@ def possible(plans, rounds, data, ids):
     return False
 
 
-def verify_small(n):
+def verify_small(n, detect=opponent_conflict):
     rng = Random(1700+n)
     teams = list("ABCDE"[:n])
     rounds = n - 1 + n % 2
@@ -56,7 +56,7 @@ def verify_small(n):
         for field in ("home_forbidden", "home_required"):
             data[field] = [dict(id=field+a, team=a, rounds=rng.sample(days, rng.randint(1, 3)))
                            for a in rng.sample(teams, rng.randrange(n))]
-        ids = opponent_conflict(data)
+        ids = detect(data)
         if ids:
             total += 1
             if possible(plans, rounds, data, set(ids)):

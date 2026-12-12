@@ -277,3 +277,9 @@ Generator `--shuffled` obsługuje też K4. Przykład odtwarzający serię 100 po
 ```bash
 python stress.py --shuffled --size 25 --seconds 4 --seed 65000 --count 100 --output out/shuffled-65000.jsonl
 ```
+
+## Grupy o ograniczonej liczbie terminów w v18
+
+`python verify_groups.py` powtarza kontrolę dowodów na 2000 losowych danych dla 4 i 5 klubów. W 891 przypadkach filtr zwrócił konflikt. Dla każdego z nich przegląd wszystkich układów par potwierdził sprzeczność przy użyciu wyłącznie wskazanych ID. Dalsze testy obejmują 48 sprzeczności oraz 96 rozwiązań dla lig po 9, 16, 17, 20, 24 i 25 klubów. Sprawdzamy wspólne i różne wykluczenia, losową kolejność terminów oraz zamknięcie stadionu. Poprawne terminarze sprawdza też walidator organizatora.
+
+W osobnej próbie dla grup 13 z 25, 11 z 24 i 9 z 17 klubów na ziarnach 67000 i 67001 v17 zwracała UNKNOWN po około 18 s. Wariant z kontrolą pojemności wykrył 400 z 400 sprzeczności dla ziaren 67000–67099, w tym także dla grup 7 z 16 klubów. Po rozszerzeniu zbiorów dat o sumy terminów meczów klubu wykrył także 400 z 400 sprzeczności z dodatkowym wykluczeniem dla każdej pary. Są to próby syntetyczne, bez gwarancji dla innych układów.

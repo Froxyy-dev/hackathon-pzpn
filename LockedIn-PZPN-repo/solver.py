@@ -1326,7 +1326,7 @@ def orient_dates(data, games, until, *, minimize_breaks=False):
     return result
 
 
-def orient_plan(data, plan, until):
+def orient_plan(data, plan, until, *, max_seconds=0.06):
     """Ustal gospodarzy dla znanych terminów. Jedna zmienna na parę."""
     model = cp.CpModel()
     assigned = {frozenset((a, b)): t for a, b, t in plan if b is not None}
@@ -1354,7 +1354,7 @@ def orient_plan(data, plan, until):
 
     flip_count = sum(flips)
     model.minimize(flip_count)
-    probe = engine(min(0.06, until - monotonic()))
+    probe = engine(min(max_seconds, until - monotonic()))
     probe.parameters.optimize_with_core = True
     if probe.solve(model) not in SUCCESS:
         return None
@@ -1492,7 +1492,13 @@ def repair_dates(data, affected, until, *, allow_feasible=False, ceiling=None):
     if ceiling is not None:
         model.add(sum(costs) < ceiling)
     model.minimize(sum(costs))
-    probe = engine(until-monotonic())
+    remaining = until-monotonic()
+    # Przy wielu możliwych terminach utrzymywanie starej daty po
+    # kolei może ugrzęznąć. Zostaw część tego samego budżetu na
+    # niezależny dobór kolejności decyzji przez CP-SAT.
+    retry = (allow_feasible and len(rounds) >= 10 and remaining >= 0.5
+             and len(data.get("new_tv_picks", [])) < 2*len(rounds))
+    probe = engine(remaining * (0.53 if retry else 1))
     if allow_feasible and len(rounds) >= 10:
         # Duży model liniowy może nie zdążyć znaleźć przydziału. Najpierw
         # próbuj zachować kolejne pierwotne daty, potem rozstrzygaj nowe.
@@ -1506,6 +1512,11 @@ def repair_dates(data, affected, until, *, allow_feasible=False, ceiling=None):
         probe.parameters.optimize_with_core = True
     probe.parameters.cp_model_probing_level = 0
     status = probe.solve(model)
+    if retry and status == cp.UNKNOWN and until-monotonic() > 0.05:
+        probe = engine(until-monotonic())
+        probe.parameters.cp_model_probing_level = 0
+        probe.parameters.max_presolve_iterations = 1
+        status = probe.solve(model)
     if status != cp.OPTIMAL and not (allow_feasible and status == cp.FEASIBLE):
         return None
     plan = [(a, b, t) for (a, b), row in meetings.items() for t, var in row.items()
@@ -1513,6 +1524,33 @@ def repair_dates(data, affected, until, *, allow_feasible=False, ceiling=None):
     # Koszt znalezionego przydziału przy FEASIBLE może być wyższy od
     # granicy. Tylko porównanie z granicą pozwala pominąć lokalny model.
     return round(probe.best_objective_bound), plan
+
+
+def remap_rounds(data, until):
+    """Przenieś całe kolejki, jeśli narzucone daty tworzą częściową permutację."""
+    old = {frozenset((g["home"], g["away"])):g["round"] for g in data["previous_schedule"]}
+    dates = {}
+    for pick in data.get("tv_picks", []) + data.get("new_tv_picks", []):
+        source = old[frozenset(pick["teams"])]
+        target = pick["round"]
+        if source != target and min(source, target) <= data["played_rounds"]:
+            return None
+        if dates.setdefault(source, target) != target:
+            return None
+    if len(set(dates.values())) != len(dates):
+        return None
+    # Domknij każdą otwartą ścieżkę w cykl. Pozostałe kolejki
+    # zostają na swoich miejscach, łącznie z pauzami i historią.
+    for start in sorted(set(dates) - set(dates.values())):
+        end = dates[start]
+        while end in dates:
+            end = dates[end]
+        dates[end] = start
+    plan = [(g["home"], g["away"], dates[g["round"]]) for g in data["previous_schedule"]
+            if dates.get(g["round"], g["round"]) != g["round"]]
+    if plan and monotonic() < until:
+        return orient_plan(data, plan, until, max_seconds=0.18)
+    return None
 
 
 def repair(data, end, publish):
@@ -1533,7 +1571,6 @@ def repair(data, end, publish):
     early = None
     remaining = end - monotonic()
     exact_window = False
-    reserve = None
     if remaining > 2 and len(affected) >= 4 and min(affected) > data["played_rounds"]:
         large = len(affected) > 6 or (len(affected) == 6 and len(data["teams"]) >= 20)
         budget = min(1.05, 0.18*remaining) if len(affected) > 6 else min(0.35, 0.06*remaining)
@@ -1542,14 +1579,12 @@ def repair(data, end, publish):
         if dates:
             lower, plan = dates
             candidate = orient_plan(data, plan, monotonic() + 0.08)
-            # Jeżeli nie płacimy dodatkowo za zmianę gospodarzy, osiągnęliśmy
-            # dolną granicę dla tego okna. Inne terminy mogą dać tańszy plan.
-            if candidate and candidate[0] == lower:
+            # Zapisz poprawną naprawę przed budową pełnego modelu.
+            # Tylko osiągnięcie granicy pozwala pominąć lokalny etap.
+            if candidate:
                 early = candidate
-                exact_window = True
-                publish(early[1])
-            elif candidate:
-                reserve = candidate
+                exact_window = candidate[0] == lower
+                publish(candidate[1])
     elif remaining > 1.4 and options:
         options, plans = repair_options(updated, affected, options,
                                         monotonic() + min(0.12, remaining * 0.05))
@@ -1562,6 +1597,11 @@ def repair(data, end, publish):
                 early = candidate
         # Pierwszy przydział dat może wymagać drogich zamian gospodarzy.
         # Publikujemy po sprawdzeniu konkurencyjnych układów w limicie.
+        if early:
+            publish(early[1])
+
+    if not early and len(affected) >= 4 and end-monotonic() > 0.1:
+        early = remap_rounds(data, min(end, monotonic()+0.24))
         if early:
             publish(early[1])
 
@@ -1597,18 +1637,10 @@ def repair(data, end, publish):
 
     best = early[0] if early else len(changes) + 1
 
-    def publish_reserve():
-        nonlocal best
-        if reserve and reserve[0] < best:
-            best = reserve[0]
-            publish(reserve[1])
-
     class RepairResult(cp.CpSolverSolutionCallback):
         def on_solution_callback(self):
             nonlocal best
             cost = self.value(change_count)
-            if reserve and reserve[0] < cost:
-                publish_reserve()
             if cost >= best:
                 return
             games = season.extract(self.value)
@@ -1623,7 +1655,7 @@ def repair(data, end, publish):
             # Gdy plan zawodzi, wróć do samych terminów TV. Po sukcesie
             # spróbuj innych par w tych samych kolejkach.
             local = model.clone()
-            extra = options.pop(0) if early else None
+            extra = options.pop(0) if early and len(affected) < 4 else None
             local.add_bool_and([slot for number, slot in outside if number != extra])
             if best <= len(changes):
                 local.add(sum(changes) < best)
@@ -1632,10 +1664,6 @@ def repair(data, end, publish):
             probe.solve(local, RepairResult())
         if best == 0:
             return
-
-    # Jeśli model z gospodarzami nie zdążył znaleźć lepszej odpowiedzi,
-    # zachowaj zwalidowany plan przed poszerzeniem wyszukiwania.
-    publish_reserve()
 
     # Dodatkowa kolejka może skrócić cykl zmian wymuszonych w
     # terminach TV. Próby lokalne nigdy nie rozstrzygają sprzeczności.
@@ -1678,7 +1706,10 @@ def repair(data, end, publish):
     # Przy zapisanej odpowiedzi dowód niewykonalności oznacza jedynie,
     # że nie istnieje lepsza naprawa.
     has_result = best <= len(changes)
-    if has_result:
+    # Jeśli okno obejmuje całą przyszłość, pozostaw pełny model
+    # bez cięcia według kosztu wstępnej permutacji. Callback i tak
+    # przyjmie tylko poprawę aktualnego wyniku.
+    if has_result and outside:
         model.add(sum(changes) < best)
     solver = engine(end - monotonic(), workers=2)
     solver.parameters.linearization_level = 2

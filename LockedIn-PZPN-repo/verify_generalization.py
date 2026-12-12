@@ -120,9 +120,18 @@ def generate(cat,n,seed):
         measure(dict(data,scored=[]),games)
         data.update(previous_schedule=games,mode="in_season",played_rounds=6)
         order = list(range(7,n+n%2))
-        rng.shuffle(order)
-        changed = [(t if t<=6 else order[t-7],a,b) for t,a,b in plan]
-        games = orient(changed,names,legs,rng,past)
+        # Pierwsza permutacja może wymusić niedozwoloną serię na
+        # granicy rozegranych kolejek. Szukamy wykonalnego świadka.
+        for _ in range(100):
+            rng.shuffle(order)
+            changed = [(t if t<=6 else order[t-7],a,b) for t,a,b in plan]
+            try:
+                games = orient(changed,names,legs,rng,past)
+            except ValueError:
+                continue
+            break
+        else:
+            raise RuntimeError(f"Brak wykonalnej permutacji dla {seed}")
         future = [g for g in games if g["round"]>6]
         data["new_tv_picks"] = picks(future,n,"v")
         closures = [g for g in future if any(old["round"]==g["round"] and old["home"]==g["away"]

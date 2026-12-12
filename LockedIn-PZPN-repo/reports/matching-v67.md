@@ -15,3 +15,14 @@ Na ostatnim wektorze każdego grafu mierzyliśmy sześć serii po 50 wywołań, 
 ## Dlaczego zachowujemy kolejność operacji
 
 Alternatywnie można najpierw obliczyć prawdopodobieństwa przejść, po czym dzielić ich sumy przez wagi podgrafów. Mediana oszczędności czasu wyniosła wtedy 15,9%. Maksymalna różnica pojedynczego udziału wyniosła około 1,33e-15, ale każda kolejna iteracja korzysta z poprzednich udziałów. W osobnej próbie na 20 ligach K3 i 20 ligach K4 wariant alternatywny i v66 znalazły po 23 plany. Każdy wariant rozwiązał cztery ligi, których nie rozwiązał drugi. Wpływu zaokrągleń i limitu czasu nie da się rozdzielić na podstawie tych czasów. Do v67 wybraliśmy wariant zachowujący wartości z v66.
+
+## Wpływ na pierwszy plan
+
+[Porównanie 48 nowych lig](matching-v67-plans.csv) mierzy całe wywołanie konstrukcji, łącznie z przydziałem gospodarzy i walidacją. Obie wersje znalazły plany na tych samych wejściach i przy każdym sukcesie uzyskały tę samą liczbę przerw. Puste pole kosztu oznacza brak planu przed końcem próby. Każdy pomiar wykonaliśmy raz, zmieniając kolejność wersji po każdej lidze. Czasy zależą od obciążenia komputera.
+
+| Próba | Plany w każdej wersji | Mediana czasu do sukcesu v66 | Mediana czasu do sukcesu v67 |
+|---|---:|---:|---:|
+| K4, 25 klubów | 18/24 | 0,557 s | 0,412 s |
+| K3, 24 kluby | 20/24 | 1,033 s | 1,005 s |
+
+W K4 użyliśmy calendar_union z czterema rozkładami, 90 wymaganiami i 90 zakazami gry u siebie oraz dwiema dodatkowymi blokadami dat. Dodaliśmy zakazy gry u siebie w terminach pauz planu wzorcowego w pierwszych czterech kolejkach. Funkcja restricted_schedule dostała 6 s. W K3 użyliśmy restricted_k3 z czterema rozkładami, 10 wymaganiami i 10 zakazami oraz siedmioma transmisjami. Funkcja even_schedule dostała termin końcowy za 18,5 s i własny limit 3,5 s. Pomiary nie obejmują dalszych prób w pełnym modelu sezonu.

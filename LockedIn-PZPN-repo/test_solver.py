@@ -179,6 +179,17 @@ class SolverTests(unittest.TestCase):
         quality = Quality(Season(data), self.fail)
         self.assertEqual(quality.forced_breaks(), [1, 1, 0, 0, 0, 0, 0, 0])
 
+        # Sama para TV wiosną oraz zamknięcie A wystarczą do ustalenia
+        # ról obu klubów jesienią. Kolejność drużyn w parze jest dowolna.
+        for pair in (("A", "B"), ("B", "A")):
+            with self.subTest(pair=pair):
+                data = case(legs=2, tv_picks=[tv("tv", 9, *pair)],
+                            home_required=[dict(id="h", team="A", rounds=[1])],
+                            home_forbidden=[dict(id="f", team="A", rounds=[9]),
+                                            dict(id="g", team="B", rounds=[1])])
+                quality = Quality(Season(data), self.fail)
+                self.assertEqual(quality.forced_breaks(), [1, 1, 0, 0, 0, 0, 0, 0])
+
     def test_break_lower_bound_never_excludes_witness(self):
         from stress import mixed_instance, split_instance
 

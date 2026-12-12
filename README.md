@@ -40,6 +40,7 @@ Wersję otworzysz w `../pzpn-backup/LockedIn-PZPN-repo`. Jeśli chcesz ją dalej
 | `solver-v4` | Wykrywanie sprzecznych pauz w K4 przed uruchomieniem CP-SAT | 45/45, 195/195 pkt |
 | `solver-v5` | Dodatkowa próba CP-SAT z limitami przerw dla części klubów w K3 | 45/45, 195/195 pkt |
 | `solver-v6` | Odtwarzanie koła z przestawionymi kolejkami w K3 | 45/45, 195/195 pkt |
+| `solver-v7` | Minimalizacja przerw od pierwszego modelu przy wielu ustalonych parach K3 | 45/45, 195/195 pkt |
 
 Tagi wskazują konkretne wersje programu. Raporty dotyczą testów jawnych, ostateczna ocena zależy też od testów ukrytych i jury.
 

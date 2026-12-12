@@ -143,23 +143,27 @@ def split_instance(kind, seed, size=None):
     return group_constraints(kind, seed, rng, teams, games)
 
 
-def dense_instance(kind, seed, size=None):
+def dense_instance(kind, seed, size=None, *, random_density=False):
     """Lock a large fraction of first-leg pairings, sometimes through the mirror."""
     if kind != "K3":
         raise ValueError("Dense broadcasts require K3")
     generate = split_instance if seed % 4 < 2 else mixed_instance
     data, games = generate(kind, seed, size)
-    rng = random.Random(seed + 81000)
+    rng = random.Random(seed + (9000 if random_density else 81000))
     r = len(data["teams"]) - 1
     fixtures = [g for g in games if g["round"] <= r]
     fraction = (0.4, 0.7, 0.9, 1.0)[seed // 4 % 4]
+    count = round(len(fixtures) * fraction)
+    if random_density:
+        count = rng.randint((len(fixtures)+1)//2, len(fixtures))
     data["tv_picks"] = []
-    for i, g in enumerate(rng.sample(fixtures, round(len(fixtures) * fraction))):
+    for i, g in enumerate(rng.sample(fixtures, count)):
         mirror = data["legs"] == 2 and rng.randrange(2)
         teams = [g["home"], g["away"]]
         rng.shuffle(teams)
         pick = dict(id=f"tv{i}", teams=teams, round=g["round"] + mirror * r)
-        if rng.randrange(3) == 0:
+        fixed_host = rng.random() < 0.45 if random_density else rng.randrange(3) == 0
+        if fixed_host:
             pick["home"] = g["away"] if mirror else g["home"]
         data["tv_picks"].append(pick)
     check_schedule(data, games)

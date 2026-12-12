@@ -159,3 +159,13 @@ W drugiej serii (`hard`) użyto ostatecznego kodu i 22 lig mixed po 24 kluby. Ob
 `python stress.py --dense --seed 14000 --size 24 --count 16 --seconds 4 --output out/dense.jsonl` zachowuje standardowy limit serii. Generator ustala 40%, 70%, 90% lub 100% par, przy czym tylko część transmisji wskazuje gospodarza. Łączy ligi dwugrupowe i kołowe, ograniczenia stadionowe, grupy bezpieczeństwa i odstępy. Dla każdej ligi sprawdza poprawny plan przed wywołaniem solvera.
 
 [Osobna seria 16 lig](../reports/k3-dense.csv) dotyczy 24 klubów, 110 ustalonych par i przestawionych kolejek. Ziarna mają postać 15010 + 16k i 15011 + 16k dla k od 0 do 7. Mierzyliśmy czas do pierwszego poprawnego terminarza od wywołania solve z budżetem 4 s. Obie wersje znalazły komplet wyników. W 13 przypadkach liczba przerw spadła, w trzech była taka sama. Suma spadła z 4324 do 1736. Pomiar wykonano przed dodaniem rozkładu modułu na czynniki dla lig z 16 klubami. Dla 24 klubów moduł 23 pozostaje pierwszy. Po zmianie powtórzono kontrolę wszystkich 13 poprawionych kosztów. To celowy test trudnego podzbioru, bez wnioskowania o częstości takich danych w ocenie jury.
+
+### Cel w pierwszym modelu K3
+
+[Porównanie 72 przypadków](../reports/k3-first-objective.csv) obejmuje ziarna 20000–20023, po 16, 20 i 24 kluby. Generator losuje liczbę par ustalonych przez TV od połowy do wszystkich par. Dla każdej wybranej pary wskazuje gospodarza z prawdopodobieństwem 45%. Sprawdzamy wyłącznie `bounded_start`, bez rotacji ani późniejszej poprawy. Obie wersje znalazły komplet planów. Dolna granica wzrosła w 35 ligach i ani razu nie przekroczyła kosztu znanego ani otrzymanego planu.
+
+Suma przerw spadła z 4608 do 4394. Nowa wersja wygrała w 39 ligach, zremisowała w 26, a w siedmiu straciła od dwóch do sześciu przerw. Średni czas samej procedury wzrósł z 0,207 do 0,219 s. Wyniki nie przesądzają o koszcie po pełnej optymalizacji.
+
+Przykład powtórzenia to `python verify_starts.py --dense-random --size 24 --seed 20000 --count 4 --repeat 2`. W raporcie dla ziaren dających resztę od 4 do 7 przy dzieleniu przez 8 użyto `--short` (2 s), dla pozostałych 2,6 s. Czas w skrypcie obejmuje także budowę modelu. Kolumna `same_as_first` porównuje całe listy meczów.
+
+W dwóch dodatkowych przebiegach dla każdego z 72 wejść v7 wygenerowała identyczne listy spotkań i powtórzyła koszt z raportu. Przy innym obciążeniu maszyny limity czasu mogą zmienić przebieg wyszukiwania.

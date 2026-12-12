@@ -82,3 +82,9 @@ Po nieudanej próbie z limitami przerw program może jeszcze odtworzyć układ k
 4. Sprawdzamy odwracalne skale, przesunięcia i dwa warianty gospodarza przy nieruchomym klubie. Każdy przyjęty terminarz przechodzi pełną walidację. Z rozpatrzonych poprawnych planów zachowujemy ten z najmniejszą liczbą przerw.
 
 Metoda ma do 150 ms i do 8% pozostałego czasu. Działa tylko dla określonej rodziny terminarzy. Jeśli równań jest za mało, nie uda się przypisać ról lub skończy się czas bez wyniku, solver wraca do pełnego modelu CP-SAT. Rekonstrukcja nie służy do dowodzenia sprzeczności ani globalnej optymalności.
+
+## Cel pierwszego wyszukiwania przy wielu ustalonych parach
+
+Jeżeli transmisje wyznaczają co najmniej połowę wszystkich nieuporządkowanych par w K3, `bounded_start` dodaje do każdego modelu z limitami cel minimalizacji sumy przerw w całym sezonie. Liczymy parę tylko raz, nawet gdy TV ustala obie rundy. Parametr `stop_after_first_solution` kończy wyszukiwanie po pierwszym poprawnym rozwiązaniu. CP-SAT zna więc koszt w trakcie podejmowania decyzji, a zapis planu nie czeka na dowód optymalności. Próg połowy to wybór empiryczny. Przy nielicznych transmisjach wersja z celem częściej wydłużała wyszukiwanie przy niewielkiej zmianie jakości.
+
+Dolna granica przerw wykorzystuje też transmisje bez wskazanego gospodarza. Jeśli na przykład A gra z B wiosną, a stadion A jest wtedy zamknięty, zespół B musi grać w domu. Jesienią w tej samej kolejce gospodarzem jest A. Po sprowadzeniu reguł do jesieni uzupełniamy przeciwną rolę drugiego zespołu i dopiero wtedy liczymy wymuszone zmiany fazy. Sprzeczne wymagania rozstrzyga pełny model.

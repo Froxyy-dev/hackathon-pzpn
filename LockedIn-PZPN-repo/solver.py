@@ -363,11 +363,11 @@ class Quality:
     def forced_breaks(self):
         """Każda zmiana fazy naprzemiennej między ustalonymi rolami wymusza przerwę."""
         x = self.x
-        phases = [[] for _ in x.names]
+        phases = [{} for _ in x.names]
 
         def record(team, number, home):
             leg, t = divmod(number - 1, x.r)
-            phases[x.idx[team]].append((t, (int(home) + t + leg) % 2))
+            phases[x.idx[team]][t] = (int(home) + t + leg) % 2
 
         for pick in x.d.get("tv_picks", []):
             if pick.get("home") is not None:
@@ -378,9 +378,18 @@ class Quality:
                 for number in rule["rounds"]:
                     record(rule["team"], number, field == "home_required")
 
+        # W terminie transmisji faza gościa jest przeciwna do fazy
+        # gospodarza, nawet gdy TV ustala wyłącznie parę.
+        for pick in x.d.get("tv_picks", []):
+            i, j = map(x.idx.get, pick["teams"])
+            t = (pick["round"] - 1) % x.r
+            if t in phases[i]:
+                phases[j].setdefault(t, 1-phases[i][t])
+            if t in phases[j]:
+                phases[i].setdefault(t, 1-phases[j][t])
         bounds = []
-        for row in phases:
-            row.sort()
+        for roles in phases:
+            row = sorted(roles.items())
             bounds.append(sum(a[1] != b[1] for a, b in zip(row, row[1:])))
         return bounds
 
@@ -423,6 +432,8 @@ class Quality:
         # gdy poprzednia próba skończyła się wcześniej, np. po dowodzie.
         attempts.append(([2] * self.x.n, 1.0, False))
         attempts.append(([3] * self.x.n, 1.0, True))
+        fixed_pairs = {frozenset(p["teams"]) for p in self.x.d.get("tv_picks", [])}
+        dense = 2 * len(fixed_pairs) >= len(self.x.pairs)
         for limits, fraction, fast_presolve in attempts:
             if monotonic() >= until:
                 break
@@ -436,6 +447,11 @@ class Quality:
             # presolve zabierają sporą część czasu na pierwszy terminarz.
             if self.x.n >= 16 and fast_presolve:
                 solver.parameters.max_presolve_iterations = 1
+            # Przy ustalonej co najmniej połowie par cel kieruje wyborem ról
+            # już w pierwszym wyszukiwaniu. Publikujemy od razu po trafieniu.
+            if dense:
+                model.minimize(sum(self.counts))
+                solver.parameters.stop_after_first_solution = True
             if solver.solve(model) in SUCCESS:
                 self.consider(self.x.extract(solver.value))
                 return True

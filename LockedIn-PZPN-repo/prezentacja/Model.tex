@@ -1,0 +1,186 @@
+% Slajdy 2–10. Jeden przykład od grafu po funkcję celu.
+
+\newcommand{\chip}[5]{%
+  \fill[#4,rounded corners=3pt] (#1-.5*#3,#2-.35) rectangle (#1+.5*#3,#2+.35);
+  \Kcenter{#1}{#2}{\bfseries}{#5}}
+\newcommand{\darkline}[2]{\node[font=\ttfamily\small,text=white] at (1.13,#1) {#2};}
+\newcommand{\smallfoot}[1]{%
+  \draw[Line] (.8,1.42)--(15.2,1.42);
+  \node[font=\normalsize\bfseries] at (.8,.82) {#1};}
+
+\begin{frame}[plain]
+\begin{Kslide}
+  \Khead{MODEL \quad / \quad TEORIA GRAFÓW}{Terminarz to kolorowanie krawędzi}
+  \node[font=\large] at (.8,6.12) {8 klubów \quad $\longrightarrow$ \quad 28 meczów \quad $\longrightarrow$ \quad 7 kolejek po 4 mecze};
+  \foreach \i in {1,...,8}{
+    \coordinate (v\i) at ({4+2.6*cos(112.5-45*\i)},{3.74+1.67*sin(112.5-45*\i)});}
+  \foreach \i in {1,...,7}{
+    \pgfmathtruncatemacro{\nexti}{\i+1}
+    \foreach \j in {\nexti,...,8}{\draw[Line,line width=.62pt] (v\i)--(v\j);}}
+  \foreach \i/\j in {1/2,3/4,5/6,7/8}
+    \draw[Red,line width=3pt] (v\i)--(v\j);
+  \foreach \i/\club in {1/Polonia,2/Górnik,3/Lech,4/Legia,5/Wisła,6/Pogoń,7/Raków,8/Jagiellonia}{
+    \node[anchor=center,fill=Navy,text=white,rounded corners=3pt,
+      font=\small\bfseries,inner sep=3pt] at (v\i) {\club};}
+  \foreach \y/\titletext/\explain in {5.16/Wierzchołek/klub,4.14/Krawędź/para klubów,3.12/Kolor/numer kolejki}{
+    \node[font=\large\bfseries] at (8.15,\y) {\titletext};
+    \node[font=\large] at (11.65,\y) {\explain};}
+  \draw[Red,line width=3pt] (8.15,2.1)--(8.95,2.1);
+  \node[font=\bfseries,text=Red] at (9.22,2.1) {5. kolejka po naprawie};
+  \smallfoot{Każdy kolor występuje przy każdym klubie dokładnie raz.}
+\end{Kslide}
+\end{frame}
+
+\begin{frame}[plain]
+\begin{Kslide}
+  \Khead{SEASON \quad / \quad ZMIENNE ZERO-JEDYNKOWE}{Jak zapisać mecz w modelu?}
+  \node[font=\large] at (.8,6.1) {$x_{ij,t}=1$ \quad gdy kluby $i$ i $j$ grają ze sobą w kolejce $t$.};
+  \foreach \i in {1,...,7}{
+    \pgfmathsetmacro{\xx}{3.92+1.5*\i}
+    \node[anchor=center,text=Muted,font=\small] at (\xx,5.19) {K\i};
+    \ifnum\i=5
+      \chip{\xx}{4.45}{1.35}{Red}{\textcolor{white}{1}}
+    \else
+      \chip{\xx}{4.45}{1.35}{Ice}{0}
+    \fi}
+  \node[font=\bfseries] at (.8,4.45) {Polonia -- Górnik};
+  \node[font=\large] at (.8,3.25) {$\displaystyle\sum_{t=1}^{7}x_{ij,t}=1$};
+  \node[font=\large] at (5.0,3.25) {Każda para dostaje jeden kolor.};
+  \node[font=\large] at (.8,2.13) {$\displaystyle\sum_{j\ne i}x_{ij,t}=1$};
+  \node[font=\large] at (5.0,2.13) {Klub gra raz w każdej kolejce.};
+  \smallfoot{W kodzie \quad \texttt{m.add\_exactly\_one(self.meet[i, j])} \quad pilnuje pierwszej sumy.}
+\end{Kslide}
+\end{frame}
+
+\begin{frame}[plain]
+\begin{Kslide}
+  \Khead{SEASON.ADD\_INPUTS \quad / \quad OD REGUŁY DO KODU}{TV4 wybiera mecz Polonia -- Górnik}
+  \node[font=\large] at (.8,6.03) {$g_4=1$ włącza TV4. Polonia i Górnik mają zagrać w 5. kolejce.};
+  \fill[Ice,rounded corners=4pt] (.8,4.32) rectangle (15.2,5.46);
+  \Kcenter{4.0}{4.89}{\Kfont{17}}{$g_4\ \Rightarrow\ x_{PG,5}$}
+  \Kcenter{8.0}{4.89}{\small\bfseries}{to samo w SAT}
+  \Kcenter{12.2}{4.89}{\Kfont{17}}{$\neg g_4\ \lor\ x_{PG,5}$}
+  \fill[Navy,rounded corners=4pt] (.8,2.24) rectangle (15.2,3.94);
+  \darkline{3.45}{t = rule["round"] - 1}
+  \darkline{2.76}{m.add(self.pair(rule["teams"])[t \% r] == 1).only\_enforce\_if(g)}
+  \node[font=\small,text=Muted] at (.8,1.81) {Python liczy od zera. Dla 5. kolejki mamy $t=4$, a długość rundy to $r=7$.};
+  \smallfoot{Wyłączamy TV4. Solver znów może wybrać dowolny dozwolony termin.}
+\end{Kslide}
+\end{frame}
+
+\begin{frame}[plain]
+\begin{Kslide}
+  \Khead{CP-SAT \quad / \quad LOGIKA I OGRANICZENIA LICZBOWE}{Co jeszcze trafia do modelu?}
+  \node[font=\large] at (.8,6.07) {$h_{i,t}=1$ oznacza, że klub $i$ gra u siebie w kolejce $t$.};
+  \foreach \y/\name/\rule in {
+    5.25/Gospodarz/{Jeśli $x_{ij,t}=1$, to $h_{i,t}+h_{j,t}=1$. Tylko jeden klub gra u siebie.},
+    4.43/Rewanż/Ta sama para po jednej rundzie. Gospodarze się zamieniają.,
+    3.61/Stadion i TV/Wymuszamy dom lub wyjazd. Zakaz meczu zeruje jego zmienną.,
+    2.79/Bezpieczeństwo/Ograniczamy liczbę gospodarzy w grupie klubów.,
+    1.97/Serie i odstępy/Blokujemy za długie serie i zbyt bliskie terminy meczów.}{
+    \draw[Line] (.8,\y+.4)--(15.2,\y+.4);
+    \node[font=\bfseries] at (.8,\y) {\name};
+    \node[font=\small] at (4.62,\y) {\rule};}
+  \smallfoot{Dla nieparzystej ligi dodajemy pauzę jako trzecią możliwość obok D i W.}
+\end{Kslide}
+\end{frame}
+
+\begin{frame}[plain]
+\begin{Kslide}
+  \Khead{HARD\_SEARCH \quad / \quad PROPAGACJA}{Skąd solver wie, że to się nie uda?}
+  \fill[Navy,rounded corners=3pt] (.8,5.28) rectangle (15.2,6.49);
+  \darkline{6.14}{m.add\_assumptions([gates[k] for k in ids])}
+  \darkline{5.62}{status = s.solve(m)}
+  \node[font=\bfseries,text=Muted] at (.8,4.89) {1. KOLEJKA};
+  \node[font=\bfseries,text=Muted] at (9.08,4.89) {5. KOLEJKA};
+  \foreach \y/\id/\pair in {4.28/1/Legia -- Wisła,3.64/2/Lech -- Raków,3.00/3/Jagiellonia -- Pogoń}{
+    \node[font=\small\bfseries,text=Muted] at (.8,\y) {TV\id};
+    \node at (2.1,\y) {\pair};}
+  \node[align=left] at (9.08,3.82) {TV4 wymaga meczu\\Polonia -- Górnik.};
+  \node[font=\small,text=Muted] at (9.08,3.00) {Jedna para ma tylko jeden kolor.};
+  \chip{3.85}{2.12}{6.1}{Ice}{Zostają P i G \quad $x_{PG,1}=1$}
+  \chip{12.14}{2.12}{6.1}{Rose}{\textcolor{Red}{$x_{PG,5}=1\ \Rightarrow\ x_{PG,1}=0$}}
+  \Kcenter{8}{2.12}{\Kfont{18}\bfseries}{\textcolor{Red}{$\ne$}}
+  \smallfoot{Ta sama zmienna musiałaby mieć wartości 1 i 0. Model jest sprzeczny.}
+\end{Kslide}
+\end{frame}
+
+\begin{frame}[plain]
+\begin{Kslide}
+  \Khead{HARD\_SEARCH \quad / \quad RDZEŃ SPRZECZNOŚCI}{Które wymagania się wykluczają?}
+  \foreach \i/\id in {1/TV1,2/TV2,3/TV3,4/TV4,5/B1}{
+    \pgfmathsetmacro{\xx}{-.54+2.85*\i}
+    \ifnum\i=5
+      \chip{\xx}{5.92}{2.6}{Ice}{\id}
+    \else
+      \chip{\xx}{5.92}{2.6}{Rose}{\textcolor{Red}{\id}}
+    \fi}
+  \node[font=\small,text=Muted] at (.98,5.19) {Cztery transmisje};
+  \node[font=\small,text=Muted,anchor=east] at (15.06,5.19) {B1 ogranicza gospodarzy};
+  \Kstep{4.35}{1}{CP-SAT wskazuje założenia, które razem prowadzą do sprzeczności.}
+  \Kstep{3.43}{2}{Sprawdzamy go ponownie. Bez B1 konflikt nadal występuje.}
+  \Kstep{2.51}{3}{Wyłączenie dowolnej z czterech transmisji przywraca wykonalność.}
+  \node[font=\small,text=Muted] at (1.65,1.82) {Usuwamy ID z raportu tylko po dowodzie sprzeczności pozostałych reguł.};
+  \smallfoot{W tej lidze \quad \textcolor{Red}{TV1, TV2, TV3, TV4} \qquad B1 zostaje w modelu.}
+\end{Kslide}
+\end{frame}
+
+\begin{frame}[plain]
+\begin{Kslide}
+  \Khead{SUGGEST\_PICK \quad / \quad NAPRAWA}{Przesuwamy TV3 o jedną kolejkę}
+  \node at (.8,6.06) {Wyłączamy TV3 na próbę. W nowym planie odczytujemy termin tej pary.};
+  \foreach \x/\titletext in {.8/Sprzeczne żądania,8.48/Pierwszy poprawny plan}{
+    \node[font=\large\bfseries] at (\x,5.13) {\titletext};}
+  \foreach \y/\which/\lefttext/\righttext in {
+    4.27/K1/Jagiellonia -- Pogoń/Polonia -- Jagiellonia,
+    3.52/K1/Polonia -- Górnik/Pogoń -- Górnik,
+    2.77/K2/---/Jagiellonia -- Pogoń,
+    2.02/K5/Polonia -- Górnik/Polonia -- Górnik}{
+    \node[font=\small\bfseries,text=Muted] at (.8,\y) {\which};
+    \node[font=\small\bfseries,text=Muted] at (8.48,\y) {\which};
+    \node at (1.75,\y) {\lefttext};
+    \node at (9.43,\y) {\righttext};}
+  \draw[Red,thick,-{Stealth[length=2.3mm]}] (6.28,4.27)--(8.15,2.77);
+  \node[font=\small\bfseries,text=Red] at (7.5,4.02) {TV3};
+  \smallfoot{Sprawdzamy wszystkie 28 meczów. TV4 zostaje w K5, a B1 nadal obowiązuje.}
+\end{Kslide}
+\end{frame}
+
+\begin{frame}[plain]
+\begin{Kslide}
+  \Khead{QUALITY \quad / \quad WŁĄCZAMY CEL K5}{Czy da się zejść z 20 przerw do 6?}
+  \node at (.8,6.06) {Przerwa to dwa mecze z rzędu u siebie (DD) albo na wyjeździe (WW).};
+  \node[font=\bfseries,text=Muted] at (.8,5.24) {POLONIA};
+  \node[font=\bfseries,text=Muted,anchor=east] at (15.13,5.24) {CAŁA LIGA};
+  \foreach \i in {1,...,7}{
+    \node[font=\small,text=Muted,anchor=center] at ({3.79+1.16*\i},5.24) {K\i};}
+  \foreach \y/\what/\roles/\total in {4.4/Pierwszy plan/{D,W,W,W,D,W,D}/20,3.34/Po poprawie/{W,D,W,D,W,D,W}/6}{
+    \node[font=\bfseries] at (.8,\y) {\what};
+    \foreach \role [count=\i] in \roles {
+      \pgfmathsetmacro{\xx}{3.79+1.16*\i}
+      \def\shade{Ice}\def\ink{Navy}
+      \ifnum\total=20 \ifnum\i>2 \ifnum\i<5
+        \def\shade{Red}\def\ink{white}
+      \fi\fi\fi
+      \chip{\xx}{\y}{1.01}{\shade}{\textcolor{\ink}{\role}}}
+    \Kcenter{14.1}{\y}{\Kfont{21}\bfseries}{\total}}
+  \node[font=\large] at (.8,2.14) {$b_{i,t}=[h_{i,t}=h_{i,t-1}]$};
+  \node at (6.1,2.14) {Pytamy CP-SAT, czy $\displaystyle\sum_{i,t} b_{i,t}\leq 6$.};
+  \smallfoot{Tylko dwa kluby mogą grać bez przerw. Dolna granica $8-2=6$ jest osiągnięta.}
+\end{Kslide}
+\end{frame}
+
+\begin{frame}[plain]
+\begin{Kslide}
+  \Khead{QUALITY.IMPROVE \quad / \quad OPTYMALIZACJA}{Co jeśli nie uda się osiągnąć granicy?}
+  \node[font=\large] at (.8,6.03) {Zapisujemy poprawny plan z 20 przerwami. Potem testujemy limity.};
+  \foreach \x/\cost in {2.1/6,5.1/8,8.1/10}{
+    \chip{\x}{4.84}{2.6}{Ice}{$B\leq\cost$}}
+  \node[font=\large] at (9.94,4.84) {$\cdots$};
+  \chip{13.22}{4.84}{3.92}{Rose}{\textcolor{Red}{$\min B$ przy $B<B_{\rm best}$}}
+  \node[font=\small,text=Muted] at (.8,4.06) {$B$ to suma przerw. Między kolejkami bez pauz tyle samo klubów ma DD co WW.};
+  \Kstep{3.24}{1}{Lepszy plan przechodzi kontrolę w \texttt{check.py} i zastępuje poprzedni.}
+  \Kstep{2.35}{2}{Gdy limit jest zbyt ciasny, próbujemy kolejnego lub minimalizujemy sumę.}
+  \smallfoot{Limit czasu bez planu i bez dowodu sprzeczności oznacza \texttt{UNKNOWN}.}
+\end{Kslide}
+\end{frame}

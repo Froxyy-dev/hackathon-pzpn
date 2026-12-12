@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: MIT
-"""K4 z krótką listą dostępnych kolejek dla każdej pary klubów."""
+"""K4 i ligi parzyste z krótkimi listami dostępnych kolejek dla każdej pary."""
 from argparse import ArgumentParser
 from random import Random
 
@@ -9,6 +9,7 @@ from verify_repair_starts import trial
 
 def restricted_dates(n, seed, width, max_width=None, *, roles=0):
     """Przy max_width każda para otrzymuje własny rozmiar listy dat."""
+    rounds = n - 1 + n % 2
     if max_width is None:
         max_width = width
     if not 1 <= width <= max_width < n:
@@ -20,16 +21,17 @@ def restricted_dates(n, seed, width, max_width=None, *, roles=0):
     games = orient(plan, names, legs, rng)
     rules = []
     for i, (t, a, b) in enumerate(plan):
-        other = [r for r in range(1, n+1) if r != t]
+        other = [r for r in range(1, rounds+1) if r != t]
         # Dla stałej szerokości zachowaj dotychczasową sekwencję losowań.
         available = width if width == max_width else rng.randint(width, max_width)
-        forbidden = sorted(rng.sample(other, n-available))
+        forbidden = sorted(rng.sample(other, rounds-available))
         rules.append(dict(id=f"M{i}", teams=[names[a], names[b]], rounds=forbidden))
     return finish(names, games, legs, rules, rng, roles)
 
 
 def calendar_union(n, seed, count, *, roles=0, drop=0):
     """Dopuść dla każdej pary wszystkie daty z kilku pełnych rozkładów."""
+    rounds = n - 1 + n % 2
     if not 1 <= count < n:
         raise ValueError("Liczba rozkładów musi należeć do zakresu 1..n-1")
     rng = Random(seed)
@@ -41,12 +43,16 @@ def calendar_union(n, seed, count, *, roles=0, drop=0):
     for i in range(count):
         plan = first if i == 0 else matchings(n, rng)
         for t, a, b in plan:
-            pair = tuple(sorted((names[a], names[b])))
+            # Zachowaj numeryczny porządek par z serii dla lig parzystych.
+            if n % 2:
+                pair = tuple(sorted((names[a], names[b])))
+            else:
+                pair = names[min(a, b)], names[max(a, b)]
             allowed.setdefault(pair, set()).add(t)
 
     # Dwa rozkłady mogą przypisać mecz do tej samej kolejki. Kalendarz
     # pierwszego rozkładu z gospodarzami pozostaje poprawnym świadkiem.
-    dates = set(range(1, n + 1))
+    dates = set(range(1, rounds + 1))
     rules = [dict(id=f"f{k}", teams=list(pair), rounds=sorted(dates - choices))
              for k, (pair, choices) in enumerate(allowed.items())]
     data, games = finish(names, games, legs, rules, rng, roles)
@@ -54,11 +60,11 @@ def calendar_union(n, seed, count, *, roles=0, drop=0):
         # Osobny generator pozwala porównać te same losowania ról i dat
         # przed dodaniem nowych zakazów. Chronimy tylko plan świadka.
         extra = Random(seed + 76)
-        eligible = [r for r in rules if len(r["rounds"]) < n - 1]
+        eligible = [r for r in rules if len(r["rounds"]) < rounds - 1]
         if not 0 <= drop <= len(eligible):
             raise ValueError("Za mało par z więcej niż jedną datą")
         chosen = {frozenset((g["home"], g["away"])): g["round"]
-                  for g in games if g["round"] <= n}
+                  for g in games if g["round"] <= rounds}
         for rule in extra.sample(eligible, drop):
             keep = chosen[frozenset(rule["teams"])]
             others = dates - set(rule["rounds"]) - {keep}
@@ -71,10 +77,17 @@ def calendar_union(n, seed, count, *, roles=0, drop=0):
 def finish(names, games, legs, rules, rng, roles):
     """Przetasuj wejście i wylosuj role zgodne ze świadkiem."""
     n = len(names)
-    rng.shuffle(rules)
-    rng.shuffle(names)
-    data = dict(schema_version="1.0", teams=names, legs=legs, allow_byes=True,
-                scored=["K4"], forbidden_match=rules)
+    # Zachowaj kolejność losowania obu dotychczasowych serii testów.
+    if n % 2:
+        rng.shuffle(rules)
+        rng.shuffle(names)
+    else:
+        rng.shuffle(names)
+        rng.shuffle(rules)
+    data = dict(schema_version="1.0", teams=names, legs=legs, scored=[],
+                forbidden_match=[rule for rule in rules if rule["rounds"]])
+    if n % 2:
+        data.update(allow_byes=True, scored=["K4"])
     # Ograniczenia stadionów czerpiemy z niezależnego planu. Osobne
     # losowanie zachowuje te same listy terminów przy zmianie liczby ról.
     if not 0 <= roles <= n*(n-1)//2:
@@ -94,7 +107,7 @@ if __name__ == "__main__":
     cli.add_argument("--start", type=int, default=146000)
     cli.add_argument("--count", type=int, default=48)
     cli.add_argument("--seconds", type=float, default=4)
-    cli.add_argument("--teams", type=int, choices=(9, 17, 25), default=25)
+    cli.add_argument("--teams", type=int, choices=(8, 9, 16, 17, 25), default=25)
     mode = cli.add_mutually_exclusive_group()
     mode.add_argument("--calendars", type=int, help="Połącz dozwolone daty z tylu rozkładów par")
     mode.add_argument("--width", type=int, help="Liczba dostępnych kolejek na parę")
@@ -105,7 +118,12 @@ if __name__ == "__main__":
     cli.add_argument("--roles", type=int, default=0,
                      help="Ile wymagań i ile zakazów gry u siebie dodać do sezonu")
     cli.add_argument("--feed", action="store_true")
+    cli.add_argument("--save-input", help="Zapisz samo wejście JSON dla --count 1")
     args = cli.parse_args()
+    if args.save_input and args.count != 1:
+        cli.error("--save-input wymaga --count 1")
+    if args.teams % 2 == 0 and args.feed:
+        cli.error("Ranking z --feed wymaga ligi K4 z pauzami.")
     if args.calendars is not None and not 1 <= args.calendars < args.teams:
         cli.error("--calendars musi być dodatnie i mniejsze od liczby klubów")
     if args.drop < 0 or (args.drop and not args.calendars):
@@ -136,6 +154,11 @@ if __name__ == "__main__":
             label = f"{width}-{args.max_width}" if args.max_width else str(width)
             family = "restricted_dates" if args.width is None else f"restricted_dates_{label}"
             description = f"Liczba dostępnych kolejek na parę w pierwszej rundzie wynosi {label}."
+        if args.save_input:
+            import json
+            from pathlib import Path
+            raw = json.dumps(data, ensure_ascii=False, indent=2)
+            Path(args.save_input).write_text(raw + "\n", encoding="utf-8")
         try:
             first, _, _ = trial(solve, data, args.seconds)
             note = f"{first} s"

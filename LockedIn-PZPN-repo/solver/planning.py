@@ -9,6 +9,7 @@ from check import validate
 from .bounds import fixed_phases, forced_breaks
 from .circle import permuted_circle, rotation, sparse_circle
 from .conflicts import bye_conflict, group_conflict, opponent_conflict, overfull_conflict
+from .even_dates import even_schedule
 from .groups import group_from_roles, split_schedule
 from .k3 import K3Quality
 from .matchings import restricted_schedule
@@ -51,9 +52,15 @@ def schedule_season(data, end, seconds, publish):
     initial = None
     strategy = None
 
+    objectives = set(scored or [])
+    if not objectives and not odd:
+        games = even_schedule(data, end)
+        if games:
+            publish_schedule(data, games, publish)
+            return
+
     # K5 i L5 oceniają przerwy. W lidze parzystej koło osiąga
     # minimum, ale nie gwarantuje dodatkowych premii K6–K8.
-    objectives = set(scored or [])
     only_breaks = (not objectives.isdisjoint({"K5", "L5"})
                    and objectives.isdisjoint({"K6", "K7", "K8"}))
     if not odd and only_breaks and can_rotate_even(data):

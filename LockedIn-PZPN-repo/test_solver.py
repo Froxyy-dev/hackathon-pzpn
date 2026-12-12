@@ -69,6 +69,50 @@ class SolverTests(unittest.TestCase):
         self.assertEqual(saved, [result])
         self.assertEqual(result["penalties"]["breaks"], measure(data, games))
 
+    def test_even_calendar_union_finds_valid_plan_without_scores(self):
+        from unittest.mock import patch
+        from verify_restricted_dates import calendar_union, measure
+
+        for n, seed in ((8, 41), (16, 42)):
+            with self.subTest(n=n):
+                data, witness = calendar_union(n, seed, 3, drop=3)
+                self.assertEqual(data["scored"], [])
+                self.assertEqual(len(witness), data["legs"] * n * (n-1) // 2)
+                self.assertTrue(all(max(r["rounds"]) < n for r in data["forbidden_match"]))
+                with patch("solver.planning.hard_search", side_effect=AssertionError):
+                    result = solve(data, seconds=4)
+                measure(data, result["matches"])
+
+    def test_even_date_cover_reconstructs_pairs_and_rejects_empty_slot(self):
+        from itertools import combinations
+        from solver.even_dates import date_cover
+
+        pairs = list(combinations(range(4), 2))
+        banned = [{1, 2}, {0, 2}, {0, 1}, {0, 1}, {0, 2}, {1, 2}]
+        self.assertEqual(date_cover(3, pairs, banned, monotonic()+1), [0, 1, 2, 2, 1, 0])
+        self.assertIsNone(date_cover(3, pairs, banned, monotonic()-1))
+        banned[0] = {0, 2}
+        self.assertIsNone(date_cover(3, pairs, banned, monotonic()+1))
+
+    def test_even_dates_fall_back_on_conflict_and_other_rules(self):
+        from unittest.mock import patch
+        from solver.even_dates import even_schedule
+        from verify_restricted_dates import calendar_union, measure
+
+        data, _ = calendar_union(8, 55, 2)
+        with patch("solver.even_dates.orient_dates", return_value=None):
+            answer = solve(data, seconds=2)
+            measure(data, answer["matches"])
+        data["forbidden_match"].append(dict(id="all", teams=data["teams"][:2],
+                                            rounds=list(range(8, 15))))
+        self.assertIsNone(even_schedule(data, monotonic()+1))
+        result = solve(data, seconds=3)
+        self.assertEqual(result["status"], "INFEASIBLE_PROVEN")
+        self.assertIn("all", result["conflict"])
+        data["tv_picks"] = [tv("pick", 1, *data["teams"][:2])]
+        with patch("solver.even_dates.matching_layers", side_effect=AssertionError):
+            self.assertIsNone(even_schedule(data, monotonic()+1))
+
     def test_calendar_union_keeps_all_dates_and_deduplicates_repeats(self):
         from unittest.mock import patch
         from verify_restricted_dates import calendar_union, matchings, measure

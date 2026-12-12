@@ -12,8 +12,8 @@ answer = solve(data, seconds=5)
 
 Weź `K3_01.input.json` z pakietu organizatorów. W [pomiarze v59](../reports/timing-v59.csv) pierwszy zapis miał 22 przerwy, a ostatni 18. Żeby prześledzić tę zmianę w debuggerze, ustaw trzy punkty przerwania.
 
-1. W [schedule_season](planning.py#L46) sprawdź `initial` i `strategy` po wywołaniu `construct_schedule`. Gdy uda się od razu zbudować terminarz, można go zapisać przed utworzeniem pełnego modelu.
-2. W [publish](planning.py#L28) obejrzyj `answer["penalties"]` dla każdej odpowiedzi `FEASIBLE`. Stos wywołań pokaże, która metoda znalazła plan. Pierwszy zapis zabezpiecza wynik na wypadek wyczerpania czasu.
+1. W [schedule_season](planning.py#L47) sprawdź `initial` i `strategy` po wywołaniu `construct_schedule`. Gdy uda się od razu zbudować terminarz, można go zapisać przed utworzeniem pełnego modelu.
+2. W [publish](planning.py#L29) obejrzyj `answer["penalties"]` dla każdej odpowiedzi `FEASIBLE`. Stos wywołań pokaże, która metoda znalazła plan. Pierwszy zapis zabezpiecza wynik na wypadek wyczerpania czasu.
 3. W [improve](quality.py#L195) sprawdź, jaki koszt ma już zapisany terminarz i ile czasu zostało. Gdy osiągniemy dolną granicę wcześniej, solver może w ogóle nie wejść do tej funkcji.
 
 Przydatny punkt odniesienia to K4. W tym trybie po udanej konstrukcji z pauzami `schedule_season` zapisuje wynik i kończy pracę. W K23 punktem wyjścia jest poprzedni terminarz, a kosztem liczba zmienionych meczów.
@@ -22,9 +22,10 @@ Przydatny punkt odniesienia to K4. W tym trybie po udanej konstrukcji z pauzami 
 
 | Zadanie | Kolejność czytania |
 |---|---|
-| Nowy sezon | [schedule_season](planning.py#L46) wybiera konstrukcję. Jeśli trzeba, [Season](model.py#L10) buduje pełny model, a [hard_search](model.py#L146) rozstrzyga wykonalność. |
-| K3, minimalizacja przerw | [solve_k3](planning.py#L202) przydziela czas na pierwszy plan. [K3Quality](k3.py) szuka pierwszego planu z limitem przerw. Dziedziczy po [Quality](quality.py), która sprawdza wyniki i szuka poprawy. |
-| K5 i L5, przerwy w lidze parzystej | [try_rotation](planning.py#L114) sprawdza wzorzec z minimalną liczbą przerw, gdy nie ma premii K6–K8. [Porównanie wersji](../reports/league-v47.md) pokazuje wpływ na wyniki. |
+| Nowy sezon | [schedule_season](planning.py#L47) wybiera konstrukcję. Jeśli trzeba, [Season](model.py#L10) buduje pełny model, a [hard_search](model.py#L146) rozstrzyga wykonalność. |
+| Liga parzysta bez punktacji, wyłącznie zakazy terminów | [even_schedule](even_dates.py#L47) najpierw ustala pary w kolejkach, a potem gospodarzy. [Wyniki i ograniczenia](../reports/even-v63.md) dotyczą lig 16 klubów. |
+| K3, minimalizacja przerw | [solve_k3](planning.py#L209) przydziela czas na pierwszy plan. [K3Quality](k3.py) szuka pierwszego planu z limitem przerw. Dziedziczy po [Quality](quality.py), która sprawdza wyniki i szuka poprawy. |
+| K5 i L5, przerwy w lidze parzystej | [try_rotation](planning.py#L121) sprawdza wzorzec z minimalną liczbą przerw, gdy nie ma premii K6–K8. [Porównanie wersji](../reports/league-v47.md) pokazuje wpływ na wyniki. |
 | K4, liga z pauzami | [conflicts.py](conflicts.py) sprawdza warunki konieczne. [matchings.py](matchings.py#L115) uzgadnia terminy całego sezonu. [matching_dp.py](matching_dp.py) opisuje dopuszczalne zestawy meczów w pojedynczej kolejce. |
 | K23, zmiana w trakcie sezonu | [repair](repairs.py#L272) zachowuje rozegrane mecze. [trades.py](trades.py) wyklucza niedopuszczalne daty i szuka zamian wśród przyszłych kolejek. |
 

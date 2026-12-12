@@ -1137,6 +1137,44 @@ def permuted_circle(data, until):
     return best
 
 
+def excluded_roles(data):
+    """Których ról nie da się przyjąć bez przekroczenia serii w K23?"""
+    played = data.get("played_rounds", 0)
+    if not played:
+        return {}
+    roles = {a: {} for a in data["teams"]}
+    for g in data["previous_schedule"]:
+        t = g["round"]
+        if t <= played:
+            roles[g["home"]][t] = True
+            roles[g["away"]][t] = False
+    # Przy wykorzystanej pauzie zamknięcie stadionu wymusza wyjazd.
+    # Przy dostępnej pauzie nie znamy roli w tym terminie.
+    for rule in data.get("home_forbidden", []):
+        row = roles[rule["team"]]
+        if len(roles) % 2 == 0 or sum(t <= played for t in row) < played:
+            for t in rule["rounds"]:
+                row[t] = False
+    for rule in data.get("home_required", []):
+        for t in rule["rounds"]:
+            roles[rule["team"]][t] = True
+    for pick in data.get("tv_picks", []) + data.get("new_tv_picks", []):
+        if pick.get("home") is not None:
+            for team in pick["teams"]:
+                roles[team][pick["round"]] = team == pick["home"]
+    limit = data.get("max_streak", 3)
+    total = len(roles)-1+len(roles)%2
+    excluded = {}
+    for team, row in roles.items():
+        for start in range(max(1, played-limit+1), total-limit+1):
+            window = range(start, start+limit+1)
+            for home in (False, True):
+                missing = [t for t in window if row.get(t) != home]
+                if len(missing) == 1 and missing[0] > played:
+                    excluded.setdefault((missing[0], home), set()).add(team)
+    return excluded
+
+
 def trade_limits(data, previous, rounds):
     """Wyklucz niedozwolone terminy przed przeglądem wybranych kolejek."""
     forbidden = {}
@@ -1159,14 +1197,16 @@ def trade_limits(data, previous, rounds):
         else:
             forbidden.setdefault(a, set()).update(t for t in rounds if abs(t - previous[b]) < gap)
 
+    excluded = excluded_roles(data)
     for field in ("home_required", "home_forbidden"):
         for t in rounds:
-            clubs = [rule["team"] for rule in data.get(field, []) if t in rule["rounds"]]
-            for a, b in combinations(clubs, 2):
-                forbidden.setdefault(frozenset((a, b)), set()).add(t)
+            clubs = {rule["team"] for rule in data.get(field, []) if t in rule["rounds"]}
             if field == "home_required":
                 for club in clubs:
                     forbidden.setdefault(frozenset((club, None)), set()).add(t)
+            clubs.update(excluded.get((t, field == "home_forbidden"), ()))
+            for a, b in combinations(sorted(clubs), 2):
+                forbidden.setdefault(frozenset((a, b)), set()).add(t)
     return forbidden, gaps
 
 

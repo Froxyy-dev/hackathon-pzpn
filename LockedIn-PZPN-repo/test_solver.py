@@ -263,6 +263,42 @@ class SolverTests(unittest.TestCase):
         self.assertTrue(quality.bounded_start(monotonic()+2))
         validate(data, answers[0]["matches"])
 
+    def test_repair_after_home_streak_needs_different_opponent(self):
+        from solver import repair_rounds, trade_limits
+
+        # A po trzech domowych meczach nie może przyjąć B.
+        # B również nie może być gospodarzem z powodu zamknięcia.
+        games = [dict(round=i, home="A", away=x) for i, x in enumerate("CDEB", 1)]
+        data = case(previous_schedule=games, played_rounds=3,
+                    home_forbidden=[dict(team="B", rounds=[4])])
+        self.assertEqual(repair_rounds(data), {4})
+        blocked, _ = trade_limits(data, {}, [4])
+        self.assertIn(4, blocked[frozenset("AB")])
+        self.assertNotIn(frozenset(("A", None)), blocked)
+        data["max_streak"] = 4
+        self.assertEqual(repair_rounds(data), set())
+
+    def test_closed_stadium_forces_away_only_after_bye(self):
+        from solver import excluded_roles
+
+        games = [dict(round=i, home=x, away="A") for i, x in enumerate("BC", 2)]
+        data = case(teams=list("ABCDEFGHI"), previous_schedule=games,
+                    played_rounds=3, home_forbidden=[dict(team="A", rounds=[4])])
+        self.assertIn("A", excluded_roles(data)[5, False])
+        # Przy wolnej pauzie A może nie zagrać w czwartej kolejce.
+        games.append(dict(round=1, home="A", away="D"))
+        self.assertNotIn("A", excluded_roles(data).get((5, False), set()))
+
+    def test_streak_uses_broadcast_roles_on_both_sides_of_gap(self):
+        from solver import excluded_roles
+
+        data = case(previous_schedule=[dict(round=1, home="A", away="D")],
+                    played_rounds=1, new_tv_picks=[tv("v", 3, "A", "B", "A"),
+                                                 tv("w", 4, "A", "C", "A")])
+        self.assertIn("A", excluded_roles(data)[2, True])
+        data["new_tv_picks"][1].pop("home")
+        self.assertNotIn("A", excluded_roles(data).get((2, True), set()))
+
     def test_repair_includes_unplayable_dates_outside_tv(self):
         from solver import repair_rounds
         from verify_fresh import circle

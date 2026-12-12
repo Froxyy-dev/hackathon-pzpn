@@ -25,6 +25,24 @@ def tv(key, r, a, b, home=None):
 
 
 class SolverTests(unittest.TestCase):
+    def test_paired_second_attempt_preserves_base_model(self):
+        from verify_fresh import circle
+
+        # Zamiana pierwszych dwóch kolejek koła daje D, E, F i G po dwie
+        # przerwy. Ustal role w samym modelu, aby sprawdzić oba limity.
+        data = case(teams=list("DEFGABCH"), scored=["K3"])
+        season = Season(data)
+        for g in circle(list("ABCDEFGH"), 1):
+            t = g["round"]
+            index = 2-t if t <= 2 else t-1
+            season.model.add(season.h[season.idx[g["home"]]][index] == 1)
+        answers = []
+        quality = Quality(season, answers.append)
+        self.assertFalse(quality.paired_start(monotonic()+1))
+        self.assertEqual(answers, [])
+        self.assertTrue(quality.paired_start(monotonic()+1, relaxed=True))
+        self.assertEqual(validate(data, answers[0]["matches"])["breaks"], 10)
+
     def test_paired_start_handles_both_ends_and_mirror(self):
         from verify_fresh import circle
 

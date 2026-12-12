@@ -16,18 +16,21 @@ def check(seed, n, legs, broadcasts, reverse):
     quality = Quality(Season(data), answers.append)
     start = monotonic()
     success = quality.paired_start(start+1.45)
+    relaxed = not success and quality.prepared
+    if relaxed:
+        success = quality.paired_start(monotonic()+1.25, relaxed=True)
     elapsed = round(monotonic()-start, 4)
     if len(answers) != int(success):
         raise AssertionError((seed, success, len(answers)))
     if not success:
-        return elapsed, None, target
+        return elapsed, None, target, "miss"
     cost = measure(data, answers[0]["matches"])
-    # Co najwyżej jedna przerwa na klub i po jednej dodatkowej na n//4 klubów.
+    # Druga próba pozwala na dodatkową przerwę połowie klubów.
     # Dla dwóch rund 0, 1 i 2 przerwy jesienią kosztują odpowiednio 0, 3 i 4.
-    upper = (3 if legs == 2 else 1)*n + n//4
+    upper = (3 if legs == 2 else 1)*n + (n//2 if relaxed else n//4)
     if not target <= cost <= upper:
         raise AssertionError((seed, target, cost, upper))
-    return elapsed, cost, target
+    return elapsed, cost, target, "relaxed" if relaxed else "strict"
 
 
 if __name__ == "__main__":
@@ -37,7 +40,7 @@ if __name__ == "__main__":
     cli.add_argument("--reverse", action="store_true")
     args = cli.parse_args()
     out = csv.writer(sys.stdout, lineterminator="\n")
-    out.writerow(["seed", "n", "legs", "tv", "reverse", "seconds", "breaks", "optimum"])
+    out.writerow(["seed", "n", "legs", "tv", "reverse", "seconds", "breaks", "optimum", "attempt"])
     for seed in range(args.start, args.start+args.count):
         n = (24, 20, 16)[(seed//4)%3]
         legs = 1+seed//2%2

@@ -505,7 +505,7 @@ class Quality:
             self.consider(self.x.extract(probe.value))
         return status
 
-    def paired_start(self, until):
+    def paired_start(self, until, *, relaxed=False):
         """Spróbuj naprzemiennych ról w rozłącznych parach kolejek K3."""
         x = self.x
         phases = self.fixed_phases()
@@ -515,7 +515,8 @@ class Quality:
         # Dodatkowa przerwa w klubach o najmniejszej liczbie wymuszeń
         # daje więcej możliwości dobrania rywali w swobodnych terminach.
         order = sorted(range(x.n), key=lambda i: (bounds[i], len(phases[i])))
-        flexible = set(order[:x.n//4])
+        allowance = x.n//2 if relaxed else x.n//4
+        flexible = set(order[:allowance])
         # Nieparzysta liczba kolejek zostawia jedną bez pary na końcu
         # lub na początku. Obie próby dzielą jeden budżet czasu.
         for offset in (0, 1):
@@ -2661,7 +2662,12 @@ def solve(data, seconds=None, on_result=None):
                     return result
                 remaining = end-monotonic()
             if not initial and n >= 16 and len(fixed) < 3*n and remaining > 5:
-                if quality.paired_start(min(end-3, monotonic()+1.45)):
+                # W dłuższym przebiegu warto dopuścić drugą przerwę połowie
+                # klubów, zanim zrezygnujemy z naprzemiennych ról w parach.
+                started = quality.paired_start(min(end-3, monotonic()+1.45))
+                if not started and quality.prepared and end-monotonic() > 7:
+                    started = quality.paired_start(monotonic()+1.25, relaxed=True)
+                if started:
                     quality.improve(end)
                     return result
                 remaining = end-monotonic()

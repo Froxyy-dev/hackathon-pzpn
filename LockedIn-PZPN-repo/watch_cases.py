@@ -3,7 +3,7 @@ import time
 from hashlib import sha256
 import json
 
-from pack_cases import OUT, eligible, export
+from pack_cases import OUT, diversify, eligible, export
 
 
 def refresh(rows):
@@ -13,7 +13,7 @@ def refresh(rows):
     export(cases, "top-all")
     if len(cases) >= 5:
         export(cases[:5], "top-5")
-        diverse = sorted(cases, key=lambda x:x[0]["diverse_rank"])
+        diverse = diversify(cases)
         export(diverse[:5], "mix-5")
 
 

@@ -26,6 +26,13 @@ class PackageTest(unittest.TestCase):
         self.row, self.data, _ = candidate(self.folder)
         self.row.update(score=20,reason="test")
 
+    def test_category_coverage(self):
+        rows = [("K23","broadcast2"), ("K23","broadcast3"), ("K4","odd"),
+                ("K4","shuffled"), ("K3","mixed"), ("K23","cycle4")]
+        cases = [(dict(category=cat, family=family), None, None) for cat, family in rows]
+        result = pack.diversify(cases)
+        self.assertEqual([cases.index(case) for case in result], [0,2,4,3,5,1])
+
     def test_roundtrip(self):
         cases = list(pack.eligible([self.row]*2))
         self.assertEqual(len(cases),1)

@@ -107,6 +107,26 @@ def eligible(rows, conflicts=False):
             print("Pominięto",row["id"],exc)
 
 
+def diversify(cases):
+    """Najpierw po jednym z każdej kategorii, potem po jednym z każdej rodziny."""
+    selected = []
+    categories = set()
+    counts = Counter()
+    remaining = []
+    for case in cases:
+        row = case[0]
+        cat = row["category"]
+        family = (cat, row["family"].rstrip("0123456789"))
+        counts[family] += 1
+        if cat not in categories:
+            categories.add(cat)
+            selected.append(case)
+        else:
+            remaining.append((counts[family], case))
+    selected.extend(case for _, case in sorted(remaining, key=lambda x: x[0]))
+    return selected
+
+
 def audit(path, count):
     with ZipFile(path) as z:
         index = json.loads(z.read(PREFIX+"index.json"))
@@ -166,9 +186,9 @@ def main():
     parser.add_argument("--conflicts", action="store_true",help="dopuść dowiedzione sprzeczności K4")
     args = parser.parse_args()
     rows = json.loads((OUT/("ranking.full.json" if args.full else "ranking.json")).read_text())
-    if args.diverse:
-        rows.sort(key=lambda r:r["diverse_rank"])
     cases = list(eligible(rows,args.conflicts))
+    if args.diverse:
+        cases = diversify(cases)
     count = len(cases) if args.count is None else args.count
     if not 1 <= count <= len(cases) or args.start < 1:
         parser.error(f"dostępne {len(cases)}, liczba i numer początkowy muszą być dodatnie")

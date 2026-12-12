@@ -108,3 +108,9 @@ Każda para w tym zbiorze musi dostać dokładnie jeden termin. W każdej kolejc
 Zmienna $y_{p,t}$ mówi, czy para $p$ spotka się w terminie $t$. Jeśli $t_p$ oznacza pierwotną datę, minimalizujemy sumę $1-y_{p,t_p}$ po parach. Każde przeniesienie kosztuje co najmniej jedną zmianę, niezależnie od gospodarza. Koszt z modelu terminów jest więc dolną granicą kosztu pełnej naprawy przy ustalonych datach poza zbiorem.
 
 Po dowodzie optymalności terminów procedura `orient_plan` wybiera gospodarzy. Jeśli zwalidowany plan osiąga tę samą granicę, publikujemy go i pomijamy powtórne szukanie w tym samym zbiorze. Nadal sprawdzamy zmiany w innych kolejkach. Gdy nie uzyskamy takiego planu, pozostaje standardowa ścieżka CP-SAT. Tylko pełny model może dowodzić braku naprawy w całym sezonie.
+
+## Zapasowa naprawa w K23
+
+Dla sześciu zmienionych kolejek i co najmniej 20 klubów model dat wykorzystuje relaksację liniową CP-SAT. Solver może zwrócić kompletny przydział dat przed udowodnieniem optymalności. Wtedy osobno odczytujemy dolną granicę kosztu z `best_objective_bound`. Koszt znalezionego przydziału może być wyższy.
+
+Po wyborze gospodarzy i walidacji całego sezonu mamy dwie możliwości. Plan o koszcie równym granicy publikujemy od razu. Droższy plan zachowujemy w pamięci na czas pierwszego wyszukiwania obejmującego jednocześnie terminy i gospodarzy. Jeśli otrzymamy droższą propozycję albo skończy się czas tej próby, publikujemy zachowany plan. Ta druga reguła dotyczy również czterech i pięciu kolejek, gdy wybranie gospodarzy kosztuje dodatkowe zmiany. Przed rozpoczęciem szukania w kolejnych terminach mamy już zapisany najlepszy dotychczasowy wynik, o ile znaleziono poprawny plan.

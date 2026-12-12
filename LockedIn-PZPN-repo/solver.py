@@ -1111,8 +1111,8 @@ def orient_plan(data, plan, until):
                       penalties={"breaks": metrics["breaks"]}, conflict=[])
 
 
-def repair_dates(data, affected, until):
-    """Minimalizuj przeniesienia par w oknie naprawy, pomijając wybór gospodarzy."""
+def repair_dates(data, affected, until, *, allow_feasible=False):
+    """Zwróć dolną granicę i pełny przydział dat, jeszcze bez wyboru gospodarzy."""
     rounds = sorted(affected)
     previous = {frozenset((g["home"], g["away"])): g["round"]
                 for g in data["previous_schedule"]}
@@ -1173,13 +1173,21 @@ def repair_dates(data, affected, until):
                     model.add_bool_or([~meetings[a][t], ~meetings[b][u]])
     model.minimize(sum(costs))
     probe = engine(until-monotonic())
-    probe.parameters.optimize_with_core = True
+    if allow_feasible:
+        # Relaksacja liniowa pozwala uzyskać użyteczny plan jeszcze przed
+        # dowodem optimum dla sześciu kolejek dużej ligi.
+        probe.parameters.linearization_level = 2
+    else:
+        probe.parameters.optimize_with_core = True
     probe.parameters.cp_model_probing_level = 0
-    if probe.solve(model) != cp.OPTIMAL:
+    status = probe.solve(model)
+    if status != cp.OPTIMAL and not (allow_feasible and status == cp.FEASIBLE):
         return None
     plan = [(a, b, t) for (a, b), row in meetings.items() for t, var in row.items()
             if probe.value(var)]
-    return int(probe.objective_value), plan
+    # Koszt znalezionego przydziału przy FEASIBLE może być wyższy od
+    # granicy. Tylko porównanie z granicą pozwala pominąć lokalny model.
+    return round(probe.best_objective_bound), plan
 
 
 def repair(data, end, publish):
@@ -1200,8 +1208,11 @@ def repair(data, end, publish):
     early = None
     remaining = end - monotonic()
     exact_window = False
+    reserve = None
     if remaining > 2 and 4 <= len(affected) <= 6 and min(affected) > data["played_rounds"]:
-        dates = repair_dates(data, affected, monotonic() + min(0.35, 0.06*remaining))
+        large = len(affected) == 6 and len(data["teams"]) >= 20
+        dates = repair_dates(data, affected, monotonic() + min(0.35, 0.06*remaining),
+                             allow_feasible=large)
         if dates:
             lower, plan = dates
             candidate = orient_plan(data, plan, monotonic() + 0.08)
@@ -1211,6 +1222,8 @@ def repair(data, end, publish):
                 early = candidate
                 exact_window = True
                 publish(early[1])
+            elif candidate:
+                reserve = candidate
     elif remaining > 1.4 and options:
         options, plans = repair_options(updated, affected, options,
                                         monotonic() + min(0.12, remaining * 0.05))
@@ -1254,9 +1267,17 @@ def repair(data, end, publish):
 
     best = early[0] if early else len(changes) + 1
 
+    def publish_reserve():
+        nonlocal best
+        if reserve and reserve[0] < best:
+            best = reserve[0]
+            publish(reserve[1])
+
     class RepairResult(cp.CpSolverSolutionCallback):
         def on_solution_callback(self):
             nonlocal best
+            if reserve and reserve[0] < self.objective_value:
+                publish_reserve()
             if self.objective_value >= best:
                 return
             games = season.extract(self.value)
@@ -1280,6 +1301,10 @@ def repair(data, end, publish):
             probe.solve(local, RepairResult())
         if best == 0:
             return
+
+    # Jeśli model z gospodarzami nie zdążył znaleźć lepszej odpowiedzi,
+    # zachowaj zwalidowany plan przed poszerzeniem wyszukiwania.
+    publish_reserve()
 
     # Dodatkowa kolejka może skrócić cykl zmian wymuszonych w
     # terminach TV. Próby lokalne nigdy nie rozstrzygają sprzeczności.

@@ -67,16 +67,21 @@ def main():
                         separated_matches=[dict(matches=rng.sample(pairs, 2), min_gap=rng.randint(1, 3))],
                         home_required=[dict(team=rng.choice(teams), rounds=[rng.choice(rounds)])])
             expected = next((cost for cost, plan in plans if allowed(plan, data)), None)
-            result = repair_dates(data, set(rounds), monotonic()+1)
-            if (result[0] if result else None) != expected:
-                raise RuntimeError((n, i, expected, result))
-            if result:
-                feasible += 1
-                plan = old.copy()
-                for a, b, t in result[1]:
-                    plan[frozenset((a, b))] = t
-                if (expected, plan) not in plans or not allowed(plan, data):
-                    raise RuntimeError((n, i, plan))
+            feasible += expected is not None
+            for allow_feasible in (False, True):
+                result = repair_dates(data, set(rounds), monotonic()+1, allow_feasible=allow_feasible)
+                if (result is None) != (expected is None):
+                    raise RuntimeError((n, i, expected, result))
+                if result:
+                    lower, dates = result
+                    plan = old.copy()
+                    for a, b, t in dates:
+                        plan[frozenset((a, b))] = t
+                    cost = sum(old[p] != t for p, t in plan.items())
+                    if not lower <= expected <= cost or (not allow_feasible and lower != cost):
+                        raise RuntimeError((n, i, lower, expected, cost))
+                    if (cost, plan) not in plans or not allowed(plan, data):
+                        raise RuntimeError((n, i, plan))
         print(n, len(plans), "plans,", feasible, "feasible,", 120-feasible, "infeasible")
 
 

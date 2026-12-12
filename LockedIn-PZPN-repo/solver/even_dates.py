@@ -8,7 +8,7 @@ from ortools.sat.python import cp_model as cp
 from check import validate
 
 from .matching_dp import matching_layers
-from .matchings import supported_dates
+from .matchings import restrict_stadium_dates, supported_dates
 from .model import HARD, SUCCESS, engine
 from .orientation import orient_dates
 
@@ -48,9 +48,13 @@ def even_schedule(data, end):
     """Spróbuj rozdzielić terminy i role. Pozostaw czas na pełny model."""
     names = data["teams"]
     n = len(names)
-    if n % 2 or n > 16 or not data.get("forbidden_match"):
+    scoring = data.get("scored") == ["K3"]
+    if n % 2 or n > (24 if scoring else 16) or not data.get("forbidden_match"):
         return None
-    if any(data.get(field) for field in HARD if field != "forbidden_match"):
+    handled = {"forbidden_match"}
+    if scoring:
+        handled.update(("tv_picks", "home_required", "home_forbidden"))
+    if any(data.get(field) for field in HARD if field not in handled):
         return None
     rounds = n-1
     blocked = {}
@@ -58,15 +62,28 @@ def even_schedule(data, end):
         blocked.setdefault(frozenset(rule["teams"]), set()).update(
             (day-1) % rounds for day in rule["rounds"])
     pairs = list(combinations(range(n), 2))
-    banned = [blocked.get(frozenset((names[i], names[j])), ()) for i, j in pairs]
-    available = sum(rounds-len(row) for row in banned)
+    available = rounds * len(pairs) - sum(len(row) for row in blocked.values())
     now = monotonic()
-    if available > 5 * len(pairs) or end-now < 0.3:
+    max_dates = 4 if scoring else 5
+    if available > max_dates * len(pairs) or end-now < 0.3:
         return None
+
+    # Rewanż ma tę samą parę i zamienione role. Wymagania obu rund
+    # mogą wykluczyć termin jeszcze przed wyborem gospodarzy.
+    for pick in data.get("tv_picks", []):
+        fixed = (pick["round"]-1) % rounds
+        blocked.setdefault(frozenset(pick["teams"]), set()).update(
+            t for t in range(rounds) if t != fixed)
+    if scoring:
+        restrict_stadium_dates(data, blocked)
+    banned = [blocked.get(frozenset((names[i], names[j])), ()) for i, j in pairs]
 
     # W lidze parzystej mamy tyle samo wierzchołków co w lidze
     # z jednym klubem mniej i fikcyjnym przeciwnikiem dla pauzy.
-    until = now + min(16.0, 0.65 * (end-now))
+    if scoring:
+        until = now + min(3.5, 0.25 * (end-now))
+    else:
+        until = now + min(16.0, 0.65 * (end-now))
     dates = None
     if available > 4 * len(pairs):
         dates = date_cover(rounds, pairs, banned, now + 0.5 * (until-now))
@@ -82,7 +99,13 @@ def even_schedule(data, end):
         return None
     plan = [dict(round=t+1, home=names[i], away=names[j])
             for (i, j), t in zip(pairs, dates)]
-    games = orient_dates(data, plan, until)
+    # W K3 już pierwszy zapis uwzględnia koszt przerw. Jeśli optymalizator
+    # nie zdąży wybrać ról, spróbuj uzyskać dowolną poprawną orientację.
+    games = None
+    if scoring:
+        games = orient_dates(data, plan, min(until, monotonic()+0.75), minimize_breaks=True)
+    if not games and monotonic() < until:
+        games = orient_dates(data, plan, until)
     if games:
         try:
             validate(data, games)

@@ -153,6 +153,11 @@ def construct_schedule(data, blocks, end, seconds):
         if games:
             return games, "restricted_dates"
 
+    if large_k3 and data.get("forbidden_match") and end-monotonic() > 2:
+        plan = even_schedule(data, end)
+        if plan:
+            return plan, "restricted_dates"
+
     if blocks:
         games = split_schedule(data, *blocks[0], min(end, monotonic() + 0.25))
         if games:

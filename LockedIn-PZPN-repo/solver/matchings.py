@@ -259,22 +259,23 @@ def restrict_stadium_dates(data, blocked):
     dopuszcza więc pauzę, a wymóg gry u siebie ją wyklucza.
     """
     n = len(data["teams"])
-    home = [set() for _ in range(n)]
-    away = [set() for _ in range(n)]
+    rounds = n - 1 + n % 2
+    home = [set() for _ in range(rounds)]
+    away = [set() for _ in range(rounds)]
     for field in ("home_required", "home_forbidden"):
         required = field == "home_required"
         for rule in data.get(field, []):
             club = rule["team"]
             for number in rule["rounds"]:
-                leg, t = divmod(number - 1, n)
+                leg, t = divmod(number - 1, rounds)
                 # Wiosenny gospodarz jesienią jest gościem i odwrotnie.
                 plays_home = required if leg == 0 else not required
                 roles = home if plays_home else away
                 roles[t].add(club)
-                if required:
+                if required and n % 2:
                     blocked.setdefault(frozenset((club, None)), set()).add(t)
 
-    for t in range(n):
+    for t in range(rounds):
         for clubs in (home[t], away[t]):
             for pair in combinations(clubs, 2):
                 blocked.setdefault(frozenset(pair), set()).add(t)

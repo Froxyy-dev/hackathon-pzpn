@@ -94,6 +94,44 @@ class SolverTests(unittest.TestCase):
         banned[0] = {0, 2}
         self.assertIsNone(date_cover(3, pairs, banned, monotonic()+1))
 
+    def test_even_stadium_dates_use_reversed_roles_after_seven_rounds(self):
+        from solver.matchings import restrict_stadium_dates
+
+        data = case(legs=2, home_required=[dict(id="r", team="A", rounds=[1])],
+                    home_forbidden=[dict(id="f", team="B", rounds=[8])])
+        blocked = {}
+        restrict_stadium_dates(data, blocked)
+        self.assertEqual(blocked, {frozenset(("A", "B")): {0}})
+
+    def test_k3_restricted_dates_optimize_first_and_retry_feasibility(self):
+        from unittest.mock import patch
+        from solver.even_dates import even_schedule, orient_dates
+        from verify_k3_dates import restricted_k3, measure
+
+        data, _ = restricted_k3(16, 336001, 2, roles=8, broadcasts=12)
+        self.assertTrue(any(p["round"] > 15 for p in data["tv_picks"]))
+        with patch("solver.even_dates.orient_dates", wraps=orient_dates) as orient:
+            measure(data, even_schedule(data, monotonic()+15))
+            self.assertTrue(orient.call_args_list[0].kwargs["minimize_breaks"])
+
+        def skip_optimization(*args, minimize_breaks=False):
+            if not minimize_breaks:
+                return orient_dates(*args)
+
+        with patch("solver.even_dates.orient_dates", side_effect=skip_optimization) as orient:
+            measure(data, even_schedule(data, monotonic()+15))
+            self.assertEqual(orient.call_count, 2)
+
+    def test_k3_restricted_dates_skip_unhandled_rules(self):
+        from unittest.mock import patch
+        from solver.even_dates import even_schedule
+        from verify_k3_dates import restricted_k3
+
+        data, _ = restricted_k3(16, 336002, 2)
+        data["security_pairs"] = [dict(id="s", teams=data["teams"][:2])]
+        with patch("solver.even_dates.matching_layers", side_effect=AssertionError):
+            self.assertIsNone(even_schedule(data, monotonic()+15))
+
     def test_even_dates_fall_back_on_conflict_and_other_rules(self):
         from unittest.mock import patch
         from solver.even_dates import even_schedule

@@ -122,6 +122,26 @@ class SolverTests(unittest.TestCase):
             measure(data, even_schedule(data, monotonic()+15))
             self.assertEqual(orient.call_count, 2)
 
+    def test_k3_weighted_dates_then_exact_search(self):
+        from unittest.mock import patch
+        from solver.even_dates import even_schedule
+        from verify_k3_dates import restricted_k3, measure
+
+        data, games = restricted_k3(20, 346001, 4, roles=4, broadcasts=5)
+        names = data["teams"]
+        dates = {frozenset((g["home"], g["away"])): g["round"] - 1
+                 for g in games if g["round"] <= 19}
+        planned = [dates[frozenset((a, b))]
+                   for i, a in enumerate(names) for b in names[i+1:]]
+        for result in (planned, None):
+            with patch("solver.even_dates.likely_dates", return_value=result) as weighted, \
+                    patch("solver.even_dates.supported_dates", return_value=planned) as exact:
+                measure(data, even_schedule(data, monotonic()+15))
+                weighted.assert_called_once()
+                self.assertEqual(exact.call_count, int(result is None))
+                if result is None:
+                    self.assertEqual(weighted.call_args.args[-1], exact.call_args.args[-1])
+
     def test_k3_restricted_dates_skip_unhandled_rules(self):
         from unittest.mock import patch
         from solver.even_dates import even_schedule

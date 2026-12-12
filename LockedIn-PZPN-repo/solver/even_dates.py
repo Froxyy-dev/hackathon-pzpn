@@ -8,7 +8,7 @@ from ortools.sat.python import cp_model as cp
 from check import validate
 
 from .matching_dp import matching_layers
-from .matchings import restrict_stadium_dates, supported_dates
+from .matchings import likely_dates, restrict_stadium_dates, supported_dates
 from .model import HARD, SUCCESS, engine
 from .orientation import orient_dates
 
@@ -94,7 +94,12 @@ def even_schedule(data, end):
             return None
         if not layers:
             return None
-        dates = supported_dates(rounds, pairs, layers, until)
+        # Przy kilku terminach na parę można szybko uzgodnić kolejki
+        # przez ważenie skojarzeń. Pozostały czas zachowujemy dla CP-SAT.
+        if scoring and n >= 20 and available > 3 * len(pairs):
+            dates = likely_dates(rounds, pairs, layers, until)
+        if not dates:
+            dates = supported_dates(rounds, pairs, layers, until)
     if not dates or monotonic() >= until:
         return None
     plan = [dict(round=t+1, home=names[i], away=names[j])

@@ -123,7 +123,7 @@ def export(cases, name, start=3):
     index, files, numbers = [], {}, Counter()
     table = io.StringIO()
     writer = csv.writer(table)
-    writer.writerow(["test","id","trudność","rodzina","B","T","opis","pomiar"])
+    writer.writerow(["test","id","trudność","rodzina","B","T","opis","pomiar","kod solvera","oczekuje na odświeżenie"])
     for row,data,exp in cases:
         cat = row["category"]
         test = f"{cat}_{start+numbers[cat]:02}"
@@ -140,7 +140,8 @@ def export(cases, name, start=3):
         files[entry["input"]] = data
         files[entry["expected"]] = dict(test=test,**exp)
         writer.writerow([test,row["id"],row["score"],row["family"],scale.get("baseline"),
-                         scale.get("target"),exp["description"],row["reason"]])
+                         scale.get("target"),exp["description"],row["reason"],row.get("current",{}).get("code_sha256"),
+                         "tak" if row.get("refresh_pending") else "nie"])
     files["index.json"] = index
     with tempfile.TemporaryDirectory(dir=OUT) as tmp:
         path = Path(tmp)/"cases.zip"

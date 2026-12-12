@@ -19,7 +19,7 @@ Przesiew trwa do 3 sekund na wersję, wraz ze startem interpretera. `old` oznacz
 
 Trudność 0–100 to średnia dwóch ocen. Wersja dostaje do 20 za zużyty ułamek czasu. Do tego dochodzi 70 za brak poprawnej odpowiedzi albo 80 za fałszywą sprzeczność. Przy poprawnej odpowiedzi dochodzi do 60 za względną stratę jakości. W K3 i K23 jest to 60 × (X − najlepszy) / max(1, X), gdzie najlepszy uwzględnia obie wersje i konstrukcję generatora w danym przebiegu. K4 ocenia poprawność. Wariant różnorodny bierze po jednym teście z każdej rodziny przed następną turą.
 
-Dla limitu 20 s uruchom `python rank_cases.py --full`, potem `python pack_cases.py --full --count 5`. Pliki z prefiksem full- są oddzielne. Podczas skanowania ranking obejmuje tylko zakończone pary pomiarów. Zmiana kodu unieważnia pamięć pomiarów danej wersji.
+Dla limitu 20 s uruchom `python rank_cases.py --full`, potem `python pack_cases.py --full --count 5`. Pliki z prefiksem full- są oddzielne. Podczas ponownego skanowania poprzedni pomiar tego samego wejścia i budżetu pozostaje w rankingu do czasu zastąpienia. W CSV oznacza go kolumna „oczekuje na odświeżenie”. Zmiana kodu unieważnia pamięć pomiarów danej wersji.
 
 Wartości B i T w eksporcie K3 i K23 to największy i najmniejszy zweryfikowany koszt wśród konstrukcji oraz dostępnych rozwiązań z obu budżetów. Przy jednym koszcie test czeka na kalibrację. To propozycje dla jury bez dowodu optymalności. Dla K23 sprawdzamy też poprzedni terminarz i rzeczywistą kolizję zamknięcia stadionu. Opcja `--conflicts` dopuszcza dodatkowo sprzeczne K4 po weryfikacji dowodu o pauzach lub liczbie dostępnych par.
 

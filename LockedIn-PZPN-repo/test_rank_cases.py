@@ -5,7 +5,7 @@ from pathlib import Path
 from tempfile import TemporaryDirectory
 from types import SimpleNamespace
 import unittest
-from unittest.mock import patch
+from unittest.mock import Mock, patch
 
 import rank_cases as rank
 
@@ -69,12 +69,20 @@ class RankingTest(unittest.TestCase):
                 args = SimpleNamespace(full=False, seconds=3.0)
                 for name in rank.VERSIONS:
                     rank.save(rank.cache_file(name, raw, 3.0, False),
-                              dict(answer=answer, runtime_s=1.2, timed_out=False, limit_s=3))
+                              dict(answer=answer, runtime_s=1.2, timed_out=False, limit_s=3, code_sha256=name))
                 def scan():
                     return rank.scan(args, None, ("old", {}))[:2]
                 self.assertEqual(scan(), (1, 0))
                 row, = json.loads((out / "ranking.json").read_bytes())
                 self.assertEqual(row["input_sha256"], hashlib.sha256(raw).hexdigest())
+                # Przechwyć atomową publikację przed startem nowego pomiaru.
+                with patch.object(rank, "sources", return_value=("new", {})):
+                    with self.assertRaises(RuntimeError):
+                        with patch.object(rank, "wait", side_effect=RuntimeError):
+                            rank.scan(args, Mock(), ("old", {}))
+                pending, = json.loads((out / "ranking.json").read_bytes())
+                self.assertTrue(pending["refresh_pending"])
+                self.assertEqual(pending["current"]["code_sha256"], "current")
                 old = out / "runs/example/old.json"
                 old.unlink()
                 self.assertEqual(scan(), (1, 0))

@@ -26,6 +26,61 @@ def tv(key, r, a, b, home=None):
 
 
 class SolverTests(unittest.TestCase):
+    def test_resampling_preserves_every_domain_size_and_witness(self):
+        from copy import deepcopy
+        from verify_restricted_dates import calendar_union, measure, resample_dates
+
+        data, games = calendar_union(9, 107, 4, roles=7, drop=2)
+        original = deepcopy(data)
+        alternate = resample_dates(data, games, 108)
+        self.assertEqual(original, data)
+        self.assertNotEqual(data, alternate)
+        self.assertEqual(alternate, resample_dates(data, games, 108))
+        self.assertEqual(measure(data, games), measure(alternate, games))
+        for a, b in zip(data["forbidden_match"], alternate["forbidden_match"], strict=True):
+            self.assertEqual(a["teams"], b["teams"])
+            self.assertEqual(len(a["rounds"]), len(b["rounds"]))
+
+    def test_stadium_trials_without_an_initial_bye_estimate(self):
+        from unittest.mock import patch
+        from solver.matchings import restricted_schedule
+        from verify_restricted_dates import restricted_dates
+
+        data, _ = restricted_dates(25, 117, 3, 6, roles=55)
+        with patch("solver.matchings.balanced_byes", return_value=None), \
+                patch("solver.matchings.matching_layers", return_value=[1]), \
+                patch("solver.matchings.stadium_preferences", return_value=(1, 2, 3)), \
+                patch("solver.matchings.likely_dates", return_value=None) as dates, \
+                patch("solver.matchings.supported_dates", return_value=None) as fallback:
+            self.assertIsNone(restricted_schedule(data, monotonic()+3))
+        self.assertEqual(dates.call_args.kwargs["preferences"], (1, 2))
+        fallback.assert_called_once()
+
+    def test_perturbations_reuse_the_first_draw(self):
+        from unittest.mock import patch
+        import numpy as np
+        from solver.matchings import likely_dates
+
+        bias = np.array([2., 1., 1., 1., 1., 0.05])
+        observed = []
+
+        def observe(n, layers, weights):
+            observed.append(weights.copy())
+            return np.full_like(weights, 1/n)
+
+        trials = [("random", None), ("perturbed", bias), ("stronger", bias), ("random", None)]
+        with patch("solver.matchings.matching_marginals", observe), \
+                patch("solver.matchings.monotonic", return_value=0), \
+                patch("solver.matchings.date_trials", return_value=trials):
+            self.assertIsNone(likely_dates(3, [(0, 1), (2, 3)], None, 10))
+        rng = np.random.default_rng(42)
+        first = np.exp(rng.normal(0, 1.25, 6))
+        second = np.exp(rng.normal(0, 1.25, 6))
+        np.testing.assert_allclose(observed[0], first)
+        np.testing.assert_allclose(observed[250], first * bias)
+        np.testing.assert_allclose(observed[330], first**2 * bias)
+        np.testing.assert_allclose(observed[410], second)
+
     def test_bye_preferences_choose_distinct_days_and_keep_all_options(self):
         import numpy as np
         from solver.bye_dates import prefer_byes

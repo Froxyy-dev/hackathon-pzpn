@@ -192,7 +192,7 @@ Dla $k=4$ klub mający czterech dozwolonych rywali w danej kolejce wykorzystuje 
 
 Jeżeli A i B mogą zagrać w trzech terminach, do czterech planów brakuje jednego wystąpienia tego meczu. Gdy oba kluby mają wspólne wolne miejsce tylko w kolejce 7, zajmujemy je dla powtórki. To może rozstrzygnąć kolejną parę. Kończymy, gdy żaden kolejny wybór nie wynika z tej reguły. Dopuszczamy niepełne pokrycie. Niektóre miejsca mogą pozostać wolne.
 
-[Próba z proponowanymi pauzami](../solver/matchings.py#L320) pozwala pauzować tylko w miejscach, które pozostały wolne. Przed wyborem planu uwzględniamy transmisje i zakazy stadionowe. Każdy wynik wymaga doboru gospodarzy i walidacji. Po niepowodzeniu przywracamy wszystkie legalne daty. Wykluczenia w tej próbie nie służą do dowodzenia sprzeczności.
+[Próba z proponowanymi pauzami](../solver/matchings.py#L339) pozwala pauzować tylko w miejscach, które pozostały wolne. Przed wyborem planu uwzględniamy transmisje i zakazy stadionowe. Każdy wynik wymaga doboru gospodarzy i walidacji. Po niepowodzeniu przywracamy wszystkie legalne daty. Wykluczenia w tej próbie nie służą do dowodzenia sprzeczności.
 
 Próbę wykonujemy dla nieparzystych lig do 25 klubów, przy $3 \le k \le 5$ i ponad sekundzie zapasu. Budżet liczymy od czasu pozostałego na wybór terminów.
 
@@ -205,11 +205,11 @@ Próbę wykonujemy dla nieparzystych lig do 25 klubów, przy $3 \le k \le 5$ i p
 
 ### Wybór dat meczów
 
-Przy budowaniu list terminów [restrict_stadium_dates](../solver/matchings.py#L291) łączy ograniczenia z obu rund. Jeżeli w kolejce 1 klub A musi grać u siebie, a B nie może grać u siebie w lustrzanym rewanżu, A i B nie mogą się wtedy spotkać. Oba kluby musiałyby być gospodarzami jesienią. A nie może też pauzować. B może pauzować, bo zakaz gry u siebie nie wymaga rozegrania meczu.
+Przy budowaniu list terminów [restrict_stadium_dates](../solver/matchings.py#L310) łączy ograniczenia z obu rund. Jeżeli w kolejce 1 klub A musi grać u siebie, a B nie może grać u siebie w lustrzanym rewanżu, A i B nie mogą się wtedy spotkać. Oba kluby musiałyby być gospodarzami jesienią. A nie może też pauzować. B może pauzować, bo zakaz gry u siebie nie wymaga rozegrania meczu.
 
 Po tych wykluczeniach liczymy średnią liczbę dostępnych terminów na parę, pomijając pauzy. Przy średniej do pięciu sprawdzamy skojarzenia. Gdy obowiązują tylko wymagania i zakazy gry u siebie, transmisje lub zakazy terminów spotkań, przeznaczamy na tę metodę do 78% pozostałego czasu. Dodatkowe reguły bezpieczeństwa albo odstępu między meczami wymagają zachowania większej części czasu na pełny model. Wtedy próba dostaje do 30% czasu i najwyżej dwie sekundy.
 
-W [likely_dates](../solver/matchings.py#L191) zaczynamy od 80 kroków z równymi wagami początkowymi. Przy proponowanych pauzach w ligach 19–25 klubów z zakazami gry u siebie możemy następnie wykonać do pięciu prób po maksymalnie 80 kroków. [Preferencje stadionowe](../solver/matchings.py#L344) dotyczą wyłącznie meczów i pauz występujących w grafie skojarzeń danej kolejki.
+W [likely_dates](../solver/matchings.py#L195) zaczynamy od 80 kroków z równymi wagami początkowymi. Przy proponowanych pauzach w ligach 19–25 klubów z zakazami gry u siebie możemy następnie wykonać do pięciu prób po maksymalnie 80 kroków. [Preferencje stadionowe](../solver/matchings.py#L363) dotyczą wyłącznie meczów i pauz występujących w grafie skojarzeń danej kolejki.
 
 Przykładowo A musi grać w domu, a B ma zamknięty stadion. Dopuszczalny mecz A–B otrzymuje w pierwszej próbie stadionowej wagę 2, a pauza B wagę 0,05. W drugiej próbie osłabiamy jedynie pauzę. Następne trzy próby dają meczowi A–B wagę 2, a pauzie B kolejno 1, 0,5 i 2. Jeśli w całym grafie można zmienić tylko jeden rodzaj wagi, wykonujemy jedną próbę. Gdy nie ma czego zmieniać, pomijamy ten etap. Żadna z tych liczb nie zmienia reguł walidacji. [Porównanie](../reports/k4-v69.md) obejmuje też zamknięcia stadionów podczas pauz.
 
@@ -219,7 +219,9 @@ Jeżeli udział gospodarza wynosi p, zapisujemy x = 2p − 1. Dla dwóch niezale
 
 Podczas prób z seriami zapisujemy [propozycje pauz](../solver/bye_dates.py) po 6 i 12 krokach. W każdej kolumnie odpowiadającej fikcyjnemu rywalowi wybieramy kolejkę o największym udziale. Kluby rozpatrujemy od największego udziału. Jeżeli dwa kluby wskazują ten sam dzień, zachowujemy tylko pierwsze wskazanie. W lidze 25 klubów przygotowujemy dwa warianty, z 6 i 9 preferowanymi pauzami. Dla każdej wybranej pauzy jej waga w odpowiedniej kolejce wynosi $10^6$, a w innych $10^{-6}$. Pozostałe wagi zachowują wartości z próby z seriami.
 
-[Porządek prób](../solver/matchings.py#L269) pozwala najpierw sprawdzić dotychczasowe warianty do pierwszego startu z losowymi wagami włącznie. Potem próbujemy zapisanych propozycji pauz, pomijając identyczne tablice wag. Każda próba ma do 80 kroków i korzysta z tego samego budżetu co pozostałe. Dalsze próby losowe pozostają dostępne do wyczerpania czasu. Nie usuwamy żadnego dopuszczalnego terminu. [Porównanie v73](../reports/k4-v73.md) obejmuje również ligi, dla których żadna wersja nie znalazła terminarza.
+[Porządek prób](../solver/matchings.py#L282) pozwala najpierw sprawdzić dotychczasowe warianty do pierwszego startu z losowymi wagami włącznie. Potem próbujemy zapisanych propozycji pauz, pomijając identyczne tablice wag. Każda próba ma do 80 kroków i korzysta z tego samego budżetu co pozostałe. Dalsze próby losowe pozostają dostępne do wyczerpania czasu. Nie usuwamy żadnego dopuszczalnego terminu. [Porównanie v73](../reports/k4-v73.md) obejmuje również ligi, dla których żadna wersja nie znalazła terminarza.
+
+Jeśli nie mamy propozycji pauz w lidze 25 klubów, na pełnych listach dat po neutralnej próbie sprawdzamy do dwóch pierwszych wariantów stadionowych. Gdy mamy propozycje pauz i używamy wag serii, po próbach z preferowanymi pauzami wracamy do pierwszego losowania wag. Dla każdej pozycji losujemy raz wartość z rozkładu normalnego o średniej 0 i odchyleniu 1,25. Sprawdzamy wagi startowe $e^x$ oraz $e^{2x}$ z pierwszą dostępną preferencją stadionową i preferencjami serii. Dzięki użyciu tej samej próbki dalsze próby neutralne zachowują kolejność losowań. Ziarno 42 jest stałe. Limit czasu może zatrzymać różne uruchomienia na różnych etapach. [Wyniki v74](../reports/k4-v74.md) obejmują też osobny eksperyment z zależnościami między datami.
 
 Przy co najmniej 19 kolejkach [kompresujemy indeksy](../solver/matching_dp.py) przed obliczaniem udziałów. W tablicach sum częściowych mieszczą się tylko te daty par, które występują na ścieżkach grafu. Po obliczeniu udziałów przywracamy pierwotne indeksy i zera dla pozostałych dat.
 

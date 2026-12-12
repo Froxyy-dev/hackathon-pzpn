@@ -176,7 +176,11 @@ def restricted_schedule(data, until):
     if not layers:
         return None
 
-    dates = likely_dates(n, pairs, layers, until)
+    # Gdy nie udało się oszacować pauz, pełne listy dat to pierwsza
+    # okazja do uwzględnienia stadionów. Na większym grafie ograniczamy
+    # się do dwóch krótkich prób, zostawiając czas na dalsze metody.
+    preferences = stadium_preferences(data, pairs, layers)[:2] if not byes and n >= 25 else ()
+    dates = likely_dates(n, pairs, layers, until, preferences=preferences)
     if dates:
         result = finish(dates, until)
         if result:
@@ -200,6 +204,7 @@ def likely_dates(n, pairs, layers, until, *, preferences=(), streaks=()):
         active, layers = compact_layers(size, layers)
     shares = np.zeros(size)
     rng = np.random.default_rng(42)
+    perturbation = None
     start = monotonic()
     if n >= 25:
         restart_until = start + min(9.0, 0.80 * (until-start))
@@ -215,7 +220,15 @@ def likely_dates(n, pairs, layers, until, *, preferences=(), streaks=()):
             return None
         short = attempt not in ("random", "cyclic")
         preferred = next(choices, None) if attempt == "preferred" else None
-        weights = np.exp(rng.normal(0, 1.25, size)) if attempt == "random" else np.ones(size)
+        if attempt == "random":
+            perturbation = rng.normal(0, 1.25, size)
+            weights = np.exp(perturbation)
+        elif attempt == "perturbed":
+            weights = np.exp(perturbation)
+        elif attempt == "stronger":
+            weights = np.exp(2 * perturbation)
+        else:
+            weights = np.ones(size)
         if preferred is not None:
             # Kolejne bloki wag odpowiadają kolejnym kolejkom.
             # Zmniejsz wagę innych terminów tej samej pary.
@@ -284,6 +297,12 @@ def date_trials(n, preferences, streaks, retries):
     yield "random", None
     for bias in retries:
         yield "byes", bias
+    # Ta sama zmiana wag startowych pozwala porównać różne preferencje
+    # ról bez zmiany kolejnych losowań w próbach neutralnych.
+    if streaks:
+        for mode in ("perturbed", "stronger"):
+            for bias in (*preferences[:1], *streaks):
+                yield mode, bias
     for _ in range(4):
         yield "random", None
 

@@ -74,6 +74,24 @@ def calendar_union(n, seed, count, *, roles=0, drop=0):
     return data, games
 
 
+def resample_dates(data, games, seed):
+    """Losuj niezależne daty zastępcze, zachowując liczbę opcji każdej pary."""
+    rng = Random(seed)
+    n = len(data["teams"])
+    rounds = n - 1 + n % 2
+    dates = {frozenset((g["home"], g["away"])): g["round"]
+             for g in games if g["round"] <= rounds}
+    rules = []
+    for rule in data["forbidden_match"]:
+        keep = dates[frozenset(rule["teams"])]
+        others = [t for t in range(1, rounds + 1) if t != keep]
+        banned = sorted(rng.sample(others, len(rule["rounds"])))
+        rules.append(dict(rule, rounds=banned))
+    result = dict(data, forbidden_match=rules)
+    measure(result, games)
+    return result
+
+
 def finish(names, games, legs, rules, rng, roles):
     """Przetasuj wejście i wylosuj role zgodne ze świadkiem."""
     n = len(names)
@@ -124,6 +142,8 @@ if __name__ == "__main__":
     mode = cli.add_mutually_exclusive_group()
     mode.add_argument("--calendars", type=int, help="Połącz dozwolone daty z tylu rozkładów par")
     mode.add_argument("--width", type=int, help="Liczba dostępnych kolejek na parę")
+    cli.add_argument("--resample", action="store_true",
+                     help="Przy --calendars zachowaj liczbę dat każdej pary i losuj je niezależnie")
     cli.add_argument("--drop", type=int, default=0,
                      help="Przy --calendars usuń po jednej alternatywnej dacie dla tylu par")
     cli.add_argument("--max-width", type=int,
@@ -143,6 +163,8 @@ if __name__ == "__main__":
         cli.error("Ranking z --feed wymaga ligi K4 z pauzami.")
     if args.calendars is not None and not 1 <= args.calendars < args.teams:
         cli.error("--calendars musi być dodatnie i mniejsze od liczby klubów")
+    if args.resample and not args.calendars:
+        cli.error("--resample wymaga --calendars")
     if args.drop < 0 or (args.drop and not args.calendars):
         cli.error("--drop wymaga --calendars i nieujemnej liczby par")
     if args.width is not None and not 1 <= args.width < args.teams:
@@ -175,6 +197,11 @@ if __name__ == "__main__":
             add_bye_bans(data, games, args.bye_bans)
             family += f"_bye_bans_{args.bye_bans}"
             description += f" Zamknięto stadiony podczas {args.bye_bans} pauz."
+        if args.resample:
+            data = resample_dates(data, games, seed + 1)
+            label += "_resampled"
+            family += "_resampled"
+            description += " Wylosowano niezależne alternatywy z zachowaniem liczby dat każdej pary."
         if args.save_input:
             import json
             from pathlib import Path

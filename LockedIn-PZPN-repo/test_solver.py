@@ -2,6 +2,7 @@
 
 Uruchomienie z katalogu projektu: python -m unittest -v
 """
+import sys
 import unittest
 from time import monotonic
 
@@ -44,6 +45,31 @@ class SolverTests(unittest.TestCase):
         data["tv_picks"].extend(data.pop("new_tv_picks"))
         with self.assertRaises(ValueError):
             check_schedule(data, witness)
+
+    @unittest.skipUnless(sys.platform == "linux", "Limity stosu pthread w Linuksie")
+    def test_worker_count_respects_address_space(self):
+        import resource
+        from unittest.mock import patch
+        from solver import engine
+
+        for space, stack, expected in [(2**30, 2**31, 1), (2**30, 2**23, 2),
+                                       (resource.RLIM_INFINITY, 2**31, 2),
+                                       (2**30, resource.RLIM_INFINITY, 2)]:
+            limits = {resource.RLIMIT_AS: (space, space), resource.RLIMIT_STACK: (stack, stack)}
+            with patch.object(resource, "getrlimit", side_effect=limits.__getitem__):
+                self.assertEqual(engine(1, workers=2).parameters.num_search_workers, expected)
+
+    def test_repair_block_generator(self):
+        from stress import repair_block, measure
+
+        for n, length in [(16, 9), (25, 8), (25, 12), (25, 19)]:
+            data, witness = repair_block(51000, n, length)
+            picks = data["new_tv_picks"]
+            self.assertEqual(len({p["round"] for p in picks}), length)
+            self.assertGreater(min(p["round"] for p in picks), data["played_rounds"])
+            self.assertEqual(measure(data, witness), length * (n//2))
+        with self.assertRaises(ValueError):
+            repair_block(51000, 16, 10)
 
     def test_repair_keeps_prefix_and_changes_only_required_host(self):
         data = case(teams=list("ABCD"))

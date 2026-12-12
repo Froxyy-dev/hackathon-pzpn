@@ -236,3 +236,17 @@ python stress.py --trades 3 --size 25 --seconds 6 --seed 43000 --count 25 --outp
 ```
 
 Skrypt `python verify_dates.py` porównuje model dat z pełną enumeracją na 240 małych przypadkach. Dla 118 wykonalnych sprawdza dodatkowo ścisłą granicę kosztu przy optimum i o jeden większą. W `python verify_interrupt.py --seed 46000 --count 3` wszystkie 15 plików po przerwaniu procesu zachowało poprawną odpowiedź.
+
+### K23, bloki od 7 do 19 kolejek
+
+Generator `repair_block` obraca kolejki w spójnym przedziale, sprawdza poprawność po przesunięciu, wybiera po jednej nowej transmisji na każdy termin i dodaje zamknięcie stadionu. Poprzedni terminarz ma losową kolejność rekordów. Walidator sprawdza wykonalność wraz z historią. Przykładowe uruchomienie dla ligi 25 klubów
+
+```bash
+python stress.py --repair-block 12 --size 25 --seconds 4 --seed 52000 --count 8 --output out/block12.jsonl
+```
+
+[Raport 78 porównań](../reports/k23-block.csv) zawiera jedno wywołanie każdej wersji na wejście z budżetem 4 s, bez startu procesu. Kolejność wersji zmieniano naprzemiennie. Uruchomienia równoległe na współdzielonym komputerze. Kolumny candidate dotyczą wariantu z kolejnością decyzji v15 dla danego rozmiaru okna. W serii 51000 próg wynosił 15, w seriach 52000 i 54000 wynosił 10. Wszystkie okna serii 51000 miały co najmniej 15 kolejek, więc stosowały tę samą strategię co v15. Pomiar poprzedzał dodanie kontroli limitów stosu. W tych procesach nie ograniczano przestrzeni adresowej.
+
+Wariant z nową strategią oddał 78 poprawnych terminarzy, v14 oddała 77 i jeden UNKNOWN (54002, 7 kolejek). Dla 77 wspólnych wyników pierwszy koszt spadł łącznie z 8742 do 5269, końcowy z 5933 do 5245. W pierwszej odpowiedzi 69 wygranych, 5 remisów i 3 porażki, w końcowej 60 wygranych, 14 remisów i 3 porażki. To celowo trudne testy syntetyczne. Poprawa jednej serii nie gwarantuje analogicznych oszczędności przy innych limitach.
+
+W lokalnym teście CLI z `prlimit --as=1073741824` odziedziczony stos 2048125952 B uniemożliwił utworzenie wątku. System odrzucił rezerwację stosu przez mmap. Po dodaniu kontroli limitów cztery procesy z tą samą konfiguracją zakończyły się kodem 0 i poprawnym terminarzem. Sprawdzono bloki 12, 19, 8 i 9 kolejek odpowiednio dla ziaren 48008, 53000, 53001 i 53002, ostatni z 16 klubami. Limit przestrzeni adresowej różni się od limitu pamięci kontenera.

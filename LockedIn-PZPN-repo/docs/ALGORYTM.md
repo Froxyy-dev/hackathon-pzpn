@@ -128,3 +128,13 @@ Po wyborze gospodarzy i walidacji całego sezonu mamy dwie możliwości. Plan o 
 Jeśli nowe transmisje dotyczą sześciu przyszłych kolejek w lidze liczącej co najmniej 20 klubów i mamy poprawną odpowiedź o koszcie B, kolejno dołączamy do tych sześciu po jednej dodatkowej kolejce. W każdej próbie model dat wymaga ściśle mniej niż B przeniesień. To warunek konieczny poprawy, bo każda przeniesiona para kosztuje jedną zmianę, a odwrócenie gospodarzy przy tym samym terminie może tylko zwiększyć koszt.
 
 Każdy przydział dat wymaga jeszcze wyboru gospodarzy. Publikujemy wyłącznie lepszą odpowiedź po walidacji całego sezonu. Limit jednej próby dat wynosi 0,15 s w ramach wspólnego budżetu do 2,3 s. Brak wyniku nie wyklucza lepszej naprawy. Po próbach z siódmą kolejką pozostaje wyszukiwanie obejmujące pozostałe daty.
+
+## Naprawa dużej liczby kolejek w K23
+
+Od siedmiu zmienionych kolejek model dat dostaje do 18% pozostałego czasu, maksymalnie 1,05 s. Obejmuje wszystkie stare i nowe terminy par z nowych transmisji, o ile dotyczą wyłącznie przyszłych kolejek. Poza tym oknem pary zachowują daty. Dla 7–9 kolejek wykorzystujemy relaksację liniową, a od 10 kolejek narzucamy kolejność decyzji CP-SAT przez `FIXED_SEARCH`. Przy kolejnych zmiennych kosztu w kolejności z poprzedniego terminarza solver próbuje najpierw wartości zero, czyli zachowania spotkania w jego dotychczasowym terminie. W razie konfliktu nadal może wycofać decyzję.
+
+Po ustaleniu dat wybieramy gospodarzy i walidujemy cały sezon. Wcześniejsza procedura z planem zapasowym nadal obowiązuje. Stała kolejność decyzji w modelu dat nie gwarantuje identycznego wyniku całego programu. Wpływ mają limit czasu i równoległe wyszukiwanie na końcu.
+
+## Limit pamięci wirtualnej
+
+Na Linuksie przy skończonych limitach przestrzeni adresowej i stosu sprawdzamy, czy stosy wszystkich planowanych pracowników zajęłyby co najmniej całą dozwoloną przestrzeń. W takiej sytuacji używamy jednego pracownika CP-SAT, żeby uniknąć tworzenia puli wątków. Program nie zmienia limitów systemowych.

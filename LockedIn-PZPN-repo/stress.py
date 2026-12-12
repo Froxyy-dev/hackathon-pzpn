@@ -311,6 +311,46 @@ def repair_cycle(seed, size=None, length=3):
     return data, games
 
 
+def repair_block(seed, size=25, length=8):
+    """Przesuń cały blok kolejnych terminów i narzuć jedną transmisję w każdym."""
+    data, _ = instance("K23", seed, size)
+    rng = random.Random(seed)
+    old = data["previous_schedule"]
+    last = max(g["round"] for g in old)
+    played = data["played_rounds"]
+    if not 2 <= length <= last - played:
+        raise ValueError(f"Expected 2 to {last-played} future rounds")
+    start = rng.randint(played+1, last-length+1)
+    dates = list(range(start, start+length))
+    # Parzyste przesunięcie często zachowuje naprzemienne role w kole.
+    shifts = list(range(2, length, 2))
+    rng.shuffle(shifts)
+    for shift in shifts + list(range(1, length, 2)):
+        move = dict(zip(dates, dates[shift:] + dates[:shift]))
+        games = [dict(g, round=move.get(g["round"], g["round"])) for g in old]
+        try:
+            validate(dict(teams=data["teams"], allow_byes=bool(size % 2)), games)
+        except ValueError:
+            continue
+        break
+    else:
+        raise ValueError(f"No valid rotation for {seed}, {size}, {length}")
+
+    def pick(game, i):
+        return dict(id=str(i), teams=[game["home"], game["away"]],
+                    round=game["round"], home=game["home"])
+
+    unchanged = [g for g in old if g["round"] not in move]
+    data["tv_picks"] = [pick(g, i) for i, g in enumerate(rng.sample(unchanged, 12))]
+    data["new_tv_picks"] = [pick(rng.choice([g for g in games if g["round"] == t]), i)
+                            for i, t in enumerate(dates, 100)]
+    closed = rng.choice([g for g in games if g["round"] in move])
+    data["home_forbidden"] = [dict(id="new", team=closed["away"], rounds=[closed["round"]])]
+    rng.shuffle(old)
+    check_schedule(data, games)
+    return data, games
+
+
 def measure(data, games):
     stats = check_schedule(data, games)
     if "previous_schedule" not in data:
@@ -326,6 +366,8 @@ def main():
     parser.add_argument("--seconds", type=float, help="Override the default solver budget")
     parser.add_argument("--output", type=Path, required=True)
     variants = parser.add_mutually_exclusive_group()
+    variants.add_argument("--repair-block", type=int, choices=range(2, 20),
+                          help="K23 with one new TV pick per consecutive future round")
     variants.add_argument("--trades", type=int, choices=(2, 3),
                           help="K23 with disjoint exchanges of subsets of two rounds")
     variants.add_argument("--repair-cycle", action="store_true", help="K23 with a cycle of future rounds")
@@ -340,7 +382,7 @@ def main():
     if args.cycle_length and not args.repair_cycle:
         parser.error("--cycle-length requires --repair-cycle")
     generate = mixed_instance if args.mixed else instance
-    kinds = ["K23"] if args.repair_cycle or args.trades else list(SIZES)
+    kinds = ["K23"] if args.repair_cycle or args.trades or args.repair_block else list(SIZES)
     if args.dense:
         generate, kinds = dense_instance, ["K3"]
     if args.split:
@@ -359,7 +401,9 @@ def main():
     with args.output.open("x") as stream:
         for seed in range(args.seed, args.seed + args.count):
             for kind in kinds:
-                if args.trades:
+                if args.repair_block:
+                    data, witness = repair_block(seed, args.size or 25, args.repair_block)
+                elif args.trades:
                     data, witness = repair_trades(seed, args.size or 25, args.trades)
                 elif args.repair_cycle:
                     data, witness = repair_cycle(seed, args.size, args.cycle_length or 3)
@@ -388,6 +432,8 @@ def main():
                            witness=measure(data, witness))
                 if args.first_only:
                     row["first_only"] = True
+                if args.repair_block:
+                    row["block"] = args.repair_block
                 if args.trades:
                     row["trades"] = args.trades
                 if args.dense:

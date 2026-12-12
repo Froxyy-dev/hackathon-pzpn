@@ -6,6 +6,7 @@ START = monotonic()
 import argparse
 import json
 import os
+import sys
 from random import Random
 from pathlib import Path
 import tempfile
@@ -142,6 +143,15 @@ class Season:
 def engine(seconds, workers=1, seed=42):
     s = cp.CpSolver()
     p = s.parameters
+    if workers > 1 and sys.platform == "linux":
+        # Przy ograniczonej przestrzeni adresowej domyślny stos pthread
+        # może być większy niż budżet całego procesu. CP-SAT z jednym
+        # pracownikiem nie musi wtedy tworzyć puli wątków.
+        import resource
+        space = resource.getrlimit(resource.RLIMIT_AS)[0]
+        stack = resource.getrlimit(resource.RLIMIT_STACK)[0]
+        if space != resource.RLIM_INFINITY and stack != resource.RLIM_INFINITY and workers*stack >= space:
+            workers = 1
     p.num_search_workers = workers
     p.max_time_in_seconds = max(0.001, seconds)
     p.random_seed = seed
@@ -1199,9 +1209,14 @@ def repair_dates(data, affected, until, *, allow_feasible=False, ceiling=None):
         model.add(sum(costs) < ceiling)
     model.minimize(sum(costs))
     probe = engine(until-monotonic())
-    if allow_feasible:
-        # Relaksacja liniowa pozwala uzyskać użyteczny plan jeszcze przed
-        # dowodem optimum dla sześciu kolejek dużej ligi.
+    if allow_feasible and len(rounds) >= 10:
+        # Duży model liniowy może nie zdążyć znaleźć przydziału. Najpierw
+        # próbuj zachować kolejne pierwotne daty, potem rozstrzygaj nowe.
+        model.add_decision_strategy(costs, cp.CHOOSE_FIRST, cp.SELECT_MIN_VALUE)
+        probe.parameters.search_branching = cp.FIXED_SEARCH
+    elif allow_feasible:
+        # Przy mniejszych oknach relaksacja liniowa dobrze prowadzi
+        # wyszukiwanie nawet przed dowodem optimum.
         probe.parameters.linearization_level = 2
     else:
         probe.parameters.optimize_with_core = True
@@ -1235,9 +1250,10 @@ def repair(data, end, publish):
     remaining = end - monotonic()
     exact_window = False
     reserve = None
-    if remaining > 2 and 4 <= len(affected) <= 6 and min(affected) > data["played_rounds"]:
-        large = len(affected) == 6 and len(data["teams"]) >= 20
-        dates = repair_dates(data, affected, monotonic() + min(0.35, 0.06*remaining),
+    if remaining > 2 and len(affected) >= 4 and min(affected) > data["played_rounds"]:
+        large = len(affected) > 6 or (len(affected) == 6 and len(data["teams"]) >= 20)
+        budget = min(1.05, 0.18*remaining) if len(affected) > 6 else min(0.35, 0.06*remaining)
+        dates = repair_dates(data, affected, monotonic() + budget,
                              allow_feasible=large)
         if dates:
             lower, plan = dates

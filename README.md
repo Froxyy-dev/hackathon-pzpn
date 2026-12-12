@@ -53,6 +53,7 @@ Wersję otworzysz w `../pzpn-backup/LockedIn-PZPN-repo`. Jeśli chcesz ją dalej
 | `solver-v17` | K3 i K4, skojarzenia terminów z rywalami | 45/45, 195/195 pkt |
 | `solver-v18` | K3 i K4, pojemność grup i konstrukcja dwugrupowa | 45/45, 195/195 pkt |
 | `solver-v19` | K3, programowanie dynamiczne dla par kolejek | 45/45, 195/195 pkt |
+| `solver-v20` | K3 i K4, przypisanie klubów do pozycji z transmisjami | 45/45, 195/195 pkt |
 
 Tagi wskazują konkretne wersje programu. Raporty dotyczą testów jawnych, ostateczna ocena zależy też od testów ukrytych i jury.
 

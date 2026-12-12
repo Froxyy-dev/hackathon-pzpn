@@ -295,3 +295,9 @@ Dla ziaren 75000–75099 z `verify_groups.cases(n, seed)[1]` porównano pierwszy
 | 16 | 200 | 104,84 | 62,92 |
 | 20 | 200 | 159,65 | 98,24 |
 | 24 | 200 | 229,58 | 144,80 |
+
+## Przetasowanie klubów z wymuszonymi transmisjami w v20
+
+`python verify_group_tv.py` bierze poprawny terminarz dwugrupowy, wyznacza na jego podstawie warunki TV i obowiązki gospodarzy, po czym zmienia kolejność klubów na wejściu. Oryginalny terminarz służy wyłącznie do przygotowania i sprawdzenia danych. Na ziarnach 76000–76099 otrzymano 200/200 poprawnych planów przy budżecie 0,5 s dla 24 i 25 klubów. Próba dotyczy przypadków z rozwiązaniem w tej konkretnej rodzinie szablonów.
+
+Dodatkowy eksperyment na ziarnach 77000–77099 obejmował także zamknięcia stadionów, transmisje ze wskazanym gospodarzem i warunki dotyczące rewanżów. Przy budżecie 0,75 s poprawny wynik uzyskano w 198/200 przypadków. Dwa pozostałe (25 klubów, ziarna 77056 i 77085) rozwiązano w około 2,05 s i 3,42 s przy budżecie 18,5 s. Czasy zależą od sprzętu i obciążenia.

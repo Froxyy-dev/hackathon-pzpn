@@ -1687,6 +1687,51 @@ def paired_roles(data, games):
     return result
 
 
+def fit_group_slots(data, games, group, left, right, until):
+    """Przypisz kluby do miejsc szablonu dwugrupowego na podstawie transmisji."""
+    teams = data["teams"]
+    n = len(teams)
+    r = n-1+n%2
+    slots = left + [a for a in right if a is not None]
+    index = {a: i for i, a in enumerate(slots)}
+    plan = [[] for _ in range(r)]
+    idle = [set(range(n)) for _ in range(r)]
+    for game in games:
+        t = game["round"]-1
+        if t < r:
+            a, b = index[game["home"]], index[game["away"]]
+            plan[t].extend(((a, b), (b, a)))
+            idle[t].difference_update((a, b))
+    model = cp.CpModel()
+    positions = [model.new_int_var(0, n-1, "") for a in teams]
+    pos = dict(zip(teams, positions))
+    model.add_all_different(positions)
+    for a in sorted(group):
+        model.add(pos[a] < len(left))
+    for pick in data.get("tv_picks", []):
+        a, b = pick["teams"]
+        model.add_allowed_assignments([pos[a], pos[b]], plan[(pick["round"]-1) % r])
+    # Dwa kluby z obowiązkiem gry u siebie nie mogą być rywalami.
+    required = {}
+    for rule in data.get("home_required", []):
+        team = rule["team"]
+        for t in rule["rounds"]:
+            date = (t-1) % r
+            for missing in idle[date]:
+                model.add(pos[team] != missing)
+            row = required.setdefault(t, set())
+            if team not in row:
+                for other in sorted(row):
+                    model.add_forbidden_assignments([pos[team], pos[other]], plan[date])
+                row.add(team)
+    probe = engine(min(0.12, until-monotonic()))
+    probe.parameters.cp_model_probing_level = 0
+    if probe.solve(model) not in SUCCESS:
+        return None
+    rename = {slots[probe.value(pos[a])]: a for a in teams}
+    return [dict(round=g["round"], home=rename[g["home"]], away=rename[g["away"]]) for g in games]
+
+
 def split_schedule(data, group, mask, until):
     """Dwie równe grupy. W nieparzystej lidze dodajemy klub oznaczający pauzę."""
     teams = data["teams"]
@@ -1726,6 +1771,14 @@ def split_schedule(data, group, mask, until):
     games = [dict(round=t+1, home=a, away=b) for t, a, b in fixtures]
     if data.get("legs", 1) == 2:
         games += [dict(round=g["round"]+r, home=g["away"], away=g["home"]) for g in games]
+
+    if data.get("tv_picks"):
+        assigned = {frozenset((g["home"], g["away"])): g["round"] for g in games[:n*(n-1)//2]}
+        if any(assigned[frozenset(p["teams"])] != (p["round"]-1) % r+1 for p in data["tv_picks"]):
+            games = fit_group_slots(data, games, group, left, right, until)
+            if not games:
+                return None
+
     def checked(plan):
         for attempt in range(2):
             try:
@@ -1895,7 +1948,7 @@ def solve(data, seconds=None, on_result=None):
                 return result
         split = None
         if blocks:
-            split = split_schedule(data, *blocks[0], min(end, monotonic()+0.12))
+            split = split_schedule(data, *blocks[0], min(end, monotonic()+0.25))
             if split and odd_league:
                 publish(dict(status="FEASIBLE", matches=split,
                              penalties={"breaks": validate(data, split)["breaks"]}, conflict=[]))

@@ -176,3 +176,9 @@ Dla konstrukcji dwugrupowej w lidze parzystej do 24 klubów `paired_roles` rozpa
 Maska oznacza gospodarzy w pierwszej kolejce bloku i gości w drugiej. Między blokami liczba przerw jest odległością Hamminga masek. Dla każdej maski zapamiętujemy najtańszą drogę do niej. Przy rewanżach zapamiętujemy również maskę początkową, ponieważ styk rund kosztuje dodatkowo. Zamiana wszystkich ról zachowuje koszt, więc wystarczy połowa masek początkowych. W ostatniej kolejce każdy mecz można zorientować osobno. Najważniejsze jest przejście z przedostatniej kolejki, bo przy rewanżach ma wagę dwa. Remisy rozstrzyga styk rund o wadze jeden.
 
 Powtarzamy obliczenie od końca sezonu i porównujemy oba plany z pierwotną konstrukcją. To minimum w określonej rodzinie dla ustalonych dat, bez dodatkowych reguł gospodarzy. Pełna walidacja sprawdza te reguły osobno i odrzuca błędne warianty. Nie ma gwarancji globalnego minimum K3.
+
+## Dopasowanie transmisji do dwóch grup
+
+Jeżeli termin transmisji nie pasuje do pierwotnej kolejności klubów, `fit_group_slots` przypisuje klubom różne pozycje w tym samym szablonie. Dla każdej transmisji dozwolone pary pozycji pochodzą z odpowiedniej kolejki szablonu. Kluby wykrytej grupy trafiają do pierwszej połowy pozycji. Jeśli trzeba ją uzupełnić, model sam wybiera dodatkowy klub. Obowiązek gry u siebie wyklucza pozycję z pauzą i spotkanie z innym klubem, który w tej samej kolejce także musi być gospodarzem.
+
+Osobny krok dobiera gospodarzy, a pełna walidacja decyduje o przyjęciu planu. Brak przypisania w tym szablonie pozostawia otwartą możliwość znalezienia rozwiązania przez model ogólny.

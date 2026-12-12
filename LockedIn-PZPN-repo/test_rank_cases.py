@@ -53,6 +53,35 @@ class RankingTest(unittest.TestCase):
                      ("v1", b"{}", 4.0, False), ("v1", b"{}", 3.0, True)]:
             self.assertNotEqual(first, rank.cache_file(*args))
 
+    def test_new_case_during_refresh(self):
+        with TemporaryDirectory() as temp:
+            root = Path(temp)
+            out = root / "out/challenge"
+            folders = out / "candidates/test"
+            for name in ("a", "b"):
+                (folders/name).mkdir(parents=True)
+            prior = [dict(id=name, input_sha256="hash", old=dict(code_sha256="old"),
+                          current=dict(code_sha256="current")) for name in ("a", "b")]
+            rank.save(out/"ranking.json", prior)
+            cached = root/"prior"
+            cached.touch()
+            def cache(code, *unused):
+                return root/"absent" if code == "new" else cached
+            def candidate(path):
+                return dict(id=path.name, input_sha256="hash", card_limit_s=20), {}, b""
+            def benchmark(job, *unused):
+                if not job[-1]:
+                    (folders/"incoming").mkdir(exist_ok=True)
+                return dict(id=job[0].name, family="test", score=1)
+            args = SimpleNamespace(full=False, seconds=3.0, watch=True)
+            with patch.multiple(rank, ROOT=root, OUT=out, sources=lambda old: ("new", {}),
+                                cache_file=cache, candidate=candidate, benchmark=benchmark):
+                rank.scan(args, None, ("old", {}))
+            rows = json.loads((out/"ranking.json").read_bytes())
+            self.assertEqual([r["id"] for r in rows], ["a","b"])
+            self.assertFalse(rows[0].get("refresh_pending"))
+            self.assertTrue(rows[1]["refresh_pending"])
+
     def test_cached_scan(self):
         with TemporaryDirectory() as temp:
             root = Path(temp)

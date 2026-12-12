@@ -261,7 +261,17 @@ def scan(args, pool, old):
         path, _, _, _, _, cached = job
         return 0 if cached else 2 if path.name in rows else 1
 
+    # Przy długim odświeżaniu wersji pozwól świeżym przypadkom wejść
+    # do kolejki. Zapisane wcześniej pomiary zostają w rankingu.
+    watched = getattr(args, "watch", False)
+    known = set(paths)
+    refreshed = 0
     for job in sorted(jobs, key=priority):
+        if watched and not job[-1] and job[0].name in rows:
+            if refreshed and any(p not in known and p.is_dir()
+                                 for p in (OUT / "candidates").glob("*/*")):
+                break
+            refreshed += 1
         if not job[-1]:
             publish()
         try:

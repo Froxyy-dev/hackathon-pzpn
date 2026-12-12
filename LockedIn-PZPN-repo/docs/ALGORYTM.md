@@ -208,3 +208,9 @@ Sprzeczność przypisań wyklucza tylko ten szablon. Pełny model może nadal zn
 W K3 przy ustaleniu co najmniej dwóch trzecich różnych par przez TV i ponad dwóch sekundach na dalsze obliczenia funkcja `dense_start` minimalizuje łączną liczbę przerw w pełnym modelu. Włącza relaksację liniową CP-SAT na poziomie 2. Ta próba ma do 32% pozostałego czasu i najwyżej 4,5 s. Nie wprowadzamy indywidualnych ograniczeń na liczbę przerw. Wybór gospodarzy i dat następuje w jednym modelu z aktywnymi regułami wejściowymi.
 
 Status OPTIMAL kończy wyszukiwanie. Przy FEASIBLE zachowujemy najlepszy poprawny wynik i kontynuujemy optymalizację. Jeżeli próba nie znalazła planu, solver może skorzystać z wcześniejszych metod. Gdy nie uda się znaleźć rozwiązania, ustalenie konfliktu nadal wymaga oddzielnej procedury.
+
+## Wymuszone serie i dokładny koszt naprawy K23
+
+W v25 dla okna co najmniej dziesięciu kolejek, gdy akceptujemy także nieoptymalny przydział dat, model uwzględnia serie wynikające z historii, wskazanych gospodarzy i zamknięć stadionów. Jeżeli stadion A jest zamknięty i A gra z B w tej kolejce, to B musi być gospodarzem. Suma zmiennych terminów opisujących ten warunek w jednej kolejce jest zerem albo jedynką, bo klub nie może grać dwa razy. Przy pauzie żadna z ról nie jest wymuszona przez zamknięcie stadionu. Gdy w każdym terminie okna długości limit+1 znana jest stała lub warunkowa przesłanka tej samej roli, suma jej wystąpień nie może przekroczyć limitu. Jest to warunek konieczny. Pozostałe decyzje sprawdza model gospodarzy i walidator.
+
+Koszt przy zmianie dat liczymy jako liczbę przeniesionych par plus sumę zmian gospodarza w pozostałych parach. W pełnym modelu liczymy bezpośrednio sumę wskaźników zmian. W obu przypadkach odczytujemy całkowitą wartość wyrażenia z rozwiązania CP-SAT. Obcięcie zmiennoprzecinkowej wartości celu mogło zaniżyć wynik o jeden i wykluczyć poszukiwanie poprawy o dokładnie jedną zmianę.

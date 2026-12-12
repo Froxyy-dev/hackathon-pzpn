@@ -25,6 +25,39 @@ def tv(key, r, a, b, home=None):
 
 
 class SolverTests(unittest.TestCase):
+    def test_exact_repair_cost_when_float_rounds_down(self):
+        from unittest.mock import patch
+        from solver import cp, orient_plan
+        from verify_fresh import circle
+
+        old = circle(list("ABCD"), 1)
+        picks = [tv(str(i), 2, g["home"], g["away"], g["away"])
+                 for i, g in enumerate(old) if g["round"] == 2]
+        data = case(teams=list("ABCD"), previous_schedule=old, played_rounds=1,
+                    mode="in_season", scored=["K23"], new_tv_picks=picks)
+        with patch.object(cp.CpSolver, "objective_value", 1.9999999999999996):
+            cost, result = orient_plan(data, [], monotonic()+1)
+        self.assertEqual(cost, 2)
+        self.assertEqual(cost, sum(g not in old for g in result["matches"]))
+        validate(data, result["matches"])
+
+    def test_forced_runs_allow_bye_and_reject_four_hosts(self):
+        from solver import cp, restrict_forced_runs
+
+        # A gra trzy razy u siebie. Spotkanie z B przy zamkniętym
+        # stadionie B wymusiłoby czwartą taką kolejkę. Pauza jest legalna.
+        data = case(teams=list("ABCDE"), allow_byes=True,
+                    previous_schedule=[], played_rounds=0,
+                    tv_picks=[tv(str(t), t, "A", b, "A") for t, b in enumerate("CDE", 1)],
+                    home_forbidden=[dict(id="z", team="B", rounds=[4])])
+        for play in (0, 1):
+            model = cp.CpModel()
+            meeting = model.new_bool_var("AB")
+            model.add(meeting == play)
+            restrict_forced_runs(model, data, {frozenset("AB"): {4: meeting}}, [4])
+            expected = cp.INFEASIBLE if play else cp.OPTIMAL
+            self.assertEqual(cp.CpSolver().solve(model), expected)
+
     def feasible(self, data, seconds=2.0):
         result = solve(data, seconds=seconds)
         self.assertEqual(result["status"], "FEASIBLE", result)

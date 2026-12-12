@@ -1218,7 +1218,8 @@ def orient_plan(data, plan, until):
         limit_runs(model, row, data.get("max_streak", 3))
     role_rules(model, data, roles)
 
-    model.minimize(sum(flips))
+    flip_count = sum(flips)
+    model.minimize(flip_count)
     probe = engine(min(0.06, until - monotonic()))
     probe.parameters.optimize_with_core = True
     if probe.solve(model) not in SUCCESS:
@@ -1235,9 +1236,61 @@ def orient_plan(data, plan, until):
         metrics = validate(data, games)
     except ValueError:
         return None
-    cost = moved + int(probe.objective_value)
+    # objective_value jest float i może zwrócić np. 1.9999999999999996.
+    cost = moved + probe.value(flip_count)
     return cost, dict(status="FEASIBLE", matches=games,
                       penalties={"breaks": metrics["breaks"]}, conflict=[])
+
+
+def restrict_forced_runs(model, data, meetings, rounds):
+    """Odrzuć daty wymuszające zbyt długą serię już przed wyborem gospodarzy."""
+    # W meczu klubu z zamkniętym stadionem gospodarzem musi być rywal.
+    # W razie pauzy żadna z dwóch ról nie występuje.
+    mandatory = {}
+    for pick in data.get("tv_picks", []) + data.get("new_tv_picks", []):
+        if pick.get("home") is not None:
+            for a in pick["teams"]:
+                mandatory[a, pick["round"]] = a == pick["home"]
+    closed = {(rule["team"], t) for rule in data.get("home_forbidden", [])
+              for t in rule["rounds"] if t in rounds}
+    if not closed:
+        return
+    for g in data["previous_schedule"]:
+        if g["round"] <= data["played_rounds"]:
+            mandatory[g["home"], g["round"]] = True
+            mandatory[g["away"], g["round"]] = False
+    for rule in data.get("home_required", []):
+        for t in rule["rounds"]:
+            mandatory[rule["team"], t] = True
+    conditional = {}
+    for pair, row in meetings.items():
+        a, b = pair
+        for t, var in row.items():
+            for x, y in ((a, b), (b, a)):
+                if (x, t) in closed:
+                    conditional.setdefault((x, t, False), []).append(var)
+                    conditional.setdefault((y, t, True), []).append(var)
+
+    # Każda lista dla jednego klubu i jednej kolejki zawiera
+    # wykluczające się spotkania. Jej suma jest zatem zerem albo jedynką.
+    limit = data.get("max_streak", 3)
+    total = len(data["teams"])-1+len(data["teams"])%2
+    for a in data["teams"]:
+        for home in (False, True):
+            for start in range(1, total-limit+1):
+                forced = 0
+                literals = []
+                for t in range(start, start+limit+1):
+                    if (a, t) in mandatory:
+                        if mandatory[a, t] != home:
+                            break
+                        forced += 1
+                    elif (a, t, home) in conditional:
+                        literals.extend(conditional[a, t, home])
+                    else:
+                        break
+                else:
+                    model.add(sum(literals) <= limit-forced)
 
 
 def repair_dates(data, affected, until, *, allow_feasible=False, ceiling=None):
@@ -1300,6 +1353,8 @@ def repair_dates(data, affected, until, *, allow_feasible=False, ceiling=None):
             for u in rounds:
                 if abs(t-u) < gap:
                     model.add_bool_or([~meetings[a][t], ~meetings[b][u]])
+    if allow_feasible and len(rounds) >= 10:
+        restrict_forced_runs(model, data, meetings, rounds)
     if ceiling is not None:
         model.add(sum(costs) < ceiling)
     model.minimize(sum(costs))
@@ -1403,7 +1458,8 @@ def repair(data, end, publish):
                 outside.append((game["round"], slot))
                 if game["home"] not in selected and game["away"] not in selected:
                     unrelated.append(slot)
-    model.minimize(sum(changes))
+    change_count = sum(changes)
+    model.minimize(change_count)
 
     best = early[0] if early else len(changes) + 1
 
@@ -1416,12 +1472,13 @@ def repair(data, end, publish):
     class RepairResult(cp.CpSolverSolutionCallback):
         def on_solution_callback(self):
             nonlocal best
-            if reserve and reserve[0] < self.objective_value:
+            cost = self.value(change_count)
+            if reserve and reserve[0] < cost:
                 publish_reserve()
-            if self.objective_value >= best:
+            if cost >= best:
                 return
             games = season.extract(self.value)
-            best = int(self.objective_value)
+            best = cost
             metrics = validate(data, games)
             publish(dict(status="FEASIBLE", matches=games,
                          penalties={"breaks": metrics["breaks"]}, conflict=[]))

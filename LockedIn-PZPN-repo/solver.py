@@ -541,19 +541,19 @@ class Quality:
                 return True
         return False
 
-    def bounded_start(self, until, short_budget=False):
-        """Szukaj pierwszego terminarza z limitem przerw na klub w jesieni."""
-        if not self.prepared:
-            self.prepare()
-        bounds = self.forced_breaks()
-        fixed_pairs = {frozenset(p["teams"]) for p in self.x.d.get("tv_picks", [])}
-        now = monotonic()
-        # Przy nielicznych transmisjach prostszy model zwykle ma więcej
-        # swobody. Obie grupy muszą mieć parzystą liczbę drużyn.
-        if (self.x.n >= 16 and self.x.n % 4 == 0 and until - now >= 1.5
-                and 4 * len(fixed_pairs) >= len(self.x.pairs)):
-            if self.block_start(now + min(0.45, 0.22*(until-now)), bounds):
-                return True
+    def start_limits(self, bounds, until, short_budget, fixed_pairs):
+        """Kolejne limity, udziały w pozostałym czasie i tryb presolve."""
+        if (self.x.scored == {"K3"} and self.x.n >= 20 and self.matches is None
+                and max(bounds) > 1 and 3*len(fixed_pairs) <= len(self.x.pairs)):
+            # Zostaw czas na próbę z zapasem jednej przerwy względem
+            # wymuszeń każdego klubu. Przy stałym limicie dwóch przerw
+            # klub z dwiema wymuszonymi nie ma już swobody.
+            attempts = []
+            if not short_budget:
+                attempts.append(([1]*self.x.n, 0.23, True))
+            attempts.append(([2]*self.x.n, 0.48, True))
+            attempts.append(([max(2, b+1) for b in bounds], 1.0, True))
+            return attempts
         # Najpierw próbujemy jednej przerwy na klub. W pośrednim
         # wariancie drugą dopuszczamy tylko tam, gdzie ustalone role
         # wymuszają już przynajmniej jedną. Żaden limit nie może zejść
@@ -576,6 +576,22 @@ class Quality:
         # gdy poprzednia próba skończyła się wcześniej, np. po dowodzie.
         attempts.append(([2] * self.x.n, 1.0, False))
         attempts.append(([3] * self.x.n, 1.0, True))
+        return attempts
+
+    def bounded_start(self, until, short_budget=False):
+        """Szukaj pierwszego terminarza z limitem przerw na klub w jesieni."""
+        if not self.prepared:
+            self.prepare()
+        bounds = self.forced_breaks()
+        fixed_pairs = {frozenset(p["teams"]) for p in self.x.d.get("tv_picks", [])}
+        now = monotonic()
+        # Przy nielicznych transmisjach prostszy model zwykle ma więcej
+        # swobody. Obie grupy muszą mieć parzystą liczbę drużyn.
+        if (self.x.n >= 16 and self.x.n % 4 == 0 and until - now >= 1.5
+                and 4 * len(fixed_pairs) >= len(self.x.pairs)):
+            if self.block_start(now + min(0.45, 0.22*(until-now)), bounds):
+                return True
+        attempts = self.start_limits(bounds, until, short_budget, fixed_pairs)
         dense = 2 * len(fixed_pairs) >= len(self.x.pairs)
         for limits, fraction, fast_presolve in attempts:
             if monotonic() >= until:
@@ -647,6 +663,15 @@ class Quality:
         floor = self.minimum_slack()
         if self.best[0] <= floor:
             return
+        # Terminy opublikowanego wyniku zachowują wszystkie reguły dotyczące
+        # par. W krótkim modelu optymalizujemy jedynie wybór gospodarzy.
+        if (x.scored == {"K3"} and x.n >= 16 and x.n % 2 == 0
+                and self.matches and self.best[0]-floor >= 4 and end-monotonic() > 2):
+            other = self.reorient(self.matches, monotonic()+0.35)
+            if other:
+                self.consider(other)
+                if self.best[0] <= floor:
+                    return
         if floor == 0 and self.minimize and x.n >= 12 and x.n % 2 == 0 and "K6" not in self.want:
             self.target(min(end, monotonic()+min(1.2, 0.14*(end-monotonic()))), template=True)
         if self.best[0] == 0 or monotonic() >= end:

@@ -25,6 +25,41 @@ def tv(key, r, a, b, home=None):
 
 
 class SolverTests(unittest.TestCase):
+    def test_k3_role_search_keeps_dates_and_improves_first_plan(self):
+        from unittest.mock import patch
+        from verify_fresh import circle
+
+        data = case(teams=list("ABCDEFGHIJKLMNOP"), scored=["K3"])
+        optimum = circle(data["teams"], 1)
+        first = [g.copy() for g in optimum]
+        game = first[10]
+        game["home"], game["away"] = game["away"], game["home"]
+        answers = []
+        quality = Quality(Season(data), answers.append)
+        quality.consider(first)
+        with patch.object(quality, "reorient", return_value=optimum) as orient:
+            quality.improve(monotonic()+4)
+            orient.assert_called_once()
+            self.assertEqual(orient.call_args.args[0], first)
+        quality.consider(first)
+        self.assertEqual([a["penalties"]["breaks"] for a in answers], [18, 14])
+
+        def dates(games):
+            return {frozenset((g["home"], g["away"])): g["round"] for g in games}
+
+        actual = quality.reorient(first, monotonic()+2)
+        self.assertIsNotNone(actual)
+        self.assertEqual(dates(actual), dates(first))
+        validate(data, actual)
+
+    def test_k3_club_limits_include_slack_for_forced_breaks(self):
+        data = case(teams=list("ABCDEFGHIJKLMNOPQRST"), scored=["K3"])
+        quality = Quality(Season(data), self.fail)
+        bounds = [0, 1, 2, 4] + [0]*16
+        limits = quality.start_limits(bounds, monotonic()+3, False, set())
+        self.assertEqual(limits[-1][0][:4], [2, 2, 3, 5])
+        self.assertLess(limits[-2][1], 1)
+
     def test_forced_start_can_return_to_previous_phase(self):
         # Pierwsze trzy mecze u siebie wymuszają dwie przerwy. Ustalony
         # ciąg HHHAAAH zawiera jeszcze dwie, ponad limit trzech.

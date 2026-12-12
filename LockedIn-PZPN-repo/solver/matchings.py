@@ -238,12 +238,14 @@ def restricted_schedule(data, until):
     for pick in data.get("tv_picks", []):
         blocked.setdefault(frozenset(pick["teams"]), set()).update(
             t for t in range(n) if t != (pick["round"]-1) % n)
-    # Ostatni wierzchołek reprezentuje pauzę. Limit dotyczy średniej
-    # liczby dopuszczalnych terminów rzeczywistych spotkań.
+    restrict_stadium_dates(data, blocked)
+    # Ostatni wierzchołek reprezentuje pauzę. Przy wyborze metody
+    # liczymy tylko terminy rzeczywistych spotkań.
     names = teams + [None]
     pairs = list(combinations(range(n+1), 2))
     banned = [blocked.get(frozenset((names[a], names[b])), ()) for a, b in pairs]
-    if 4*sum(map(len, banned)) < n*(n-1)*(2*n-9):
+    available = sum(n - len(ban) for (_, b), ban in zip(pairs, banned) if b != n)
+    if available > 5 * (n * (n-1) // 2):
         return None
     try:
         layers = matching_layers(n, pairs, banned, until)
@@ -333,3 +335,31 @@ def likely_dates(n, pairs, layers, until):
             # Najpierw rozstrzygaj wybory najbliższe progowi 1/2.
             choices = iter(np.argsort(np.abs(q.ravel() - 0.5)))
     return None
+
+
+def restrict_stadium_dates(data, blocked):
+    """Usuń daty, w których oba kluby mogłyby grać tylko w tej samej roli.
+
+    Przy pauzie żaden klub nie jest gospodarzem. Zakaz gry u siebie
+    dopuszcza więc pauzę, a wymóg gry u siebie ją wyklucza.
+    """
+    n = len(data["teams"])
+    home = [set() for _ in range(n)]
+    away = [set() for _ in range(n)]
+    for field in ("home_required", "home_forbidden"):
+        required = field == "home_required"
+        for rule in data.get(field, []):
+            club = rule["team"]
+            for number in rule["rounds"]:
+                leg, t = divmod(number - 1, n)
+                # Wiosenny gospodarz jesienią jest gościem i odwrotnie.
+                plays_home = required if leg == 0 else not required
+                roles = home if plays_home else away
+                roles[t].add(club)
+                if required:
+                    blocked.setdefault(frozenset((club, None)), set()).add(t)
+
+    for t in range(n):
+        for clubs in (home[t], away[t]):
+            for pair in combinations(clubs, 2):
+                blocked.setdefault(frozenset(pair), set()).add(t)

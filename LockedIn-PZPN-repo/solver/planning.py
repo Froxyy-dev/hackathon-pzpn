@@ -136,11 +136,12 @@ def construct_schedule(data, blocks, end, seconds):
     odd_rotation = odd_k4 and streak >= (2 if mirrored else 1)
 
     if odd_k4 and data.get("forbidden_match") and end - monotonic() > 0.3:
-        # Przy dodatkowych ograniczeniach zostaw więcej czasu na pełny model.
-        dates_only = not any(data.get(k) for k in HARD if k not in ("tv_picks", "forbidden_match"))
+        # Zakazy stadionowe ograniczają daty już przy budowie skojarzeń.
+        handled = {"tv_picks", "forbidden_match", "home_required", "home_forbidden"}
+        other_rules = any(data.get(k) for k in HARD if k not in handled)
         now = monotonic()
         remaining = end - now
-        budget = 0.78 * remaining if dates_only else min(2.0, 0.3 * remaining)
+        budget = min(2.0, 0.3 * remaining) if other_rules else 0.78 * remaining
         games = restricted_schedule(data, now + budget)
         if games:
             return games, "restricted_dates"

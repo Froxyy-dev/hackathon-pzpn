@@ -95,7 +95,7 @@ Funkcja `group_conflict` wybiera jako grupę kluby poza transmisjami jednej kole
 
 W K3 program najpierw próbuje przypisać kluby do pozycji w terminarzu kołowym. W kolejce t spotykają się pozycje t+d i t−d modulo długość rundy. Przy parzystej liczbie drużyn pozycja t gra z klubem nieruchomym. W K4 pozycja t pauzuje w obu rundach. Reguły TV i stadionów ograniczają dopuszczalne przypisania. Każdy znaleziony terminarz sprawdza jeszcze `check.py`.
 
-W pełnym modelu K3 o kolejności prób decyduje [solve_k3](../solver/planning.py#L201). Przy wielu ustalonych parach może zacząć od bezpośredniej minimalizacji. Gdy nadal brakuje pierwszego planu, liga liczy co najmniej 16 klubów i pozostaje ponad 7 sekund, program przeznacza do 1,45 s na [wzorzec z minimalną liczbą przerw](../reports/k3-v49.md). Potem może dopuścić drugą przerwę u części klubów.
+W pełnym modelu K3 o kolejności prób decyduje [solve_k3](../solver/planning.py#L202). Przy wielu ustalonych parach może zacząć od bezpośredniej minimalizacji. Gdy nadal brakuje pierwszego planu, liga liczy co najmniej 16 klubów i pozostaje ponad 7 sekund, program przeznacza do 1,45 s na [wzorzec z minimalną liczbą przerw](../reports/k3-v49.md). Potem może dopuścić drugą przerwę u części klubów.
 
 W próbach z indywidualnymi limitami przerw program wykorzystuje znane role. Kod sprowadza ustalone role z wiosny do jesieni, odwracając gospodarzy. Następnie dla każdej ustalonej roli oblicza parzystość sumy indeksu kolejki i wskaźnika gry u siebie. Przy idealnej naprzemienności ta wartość jest stała. Każda zmiana między kolejnymi obserwacjami wymusza co najmniej jedną przerwę. Próby jakości dopuszczają co najmniej tyle przerw dla tego klubu. Po niepowodzeniu program wraca do pełnego problemu bez dodatkowych limitów.
 
@@ -169,6 +169,10 @@ Od siedmiu zmienionych kolejek model dat dostaje do 18% pozostałego czasu, maks
 Po ustaleniu dat wybieramy gospodarzy i walidujemy cały sezon. Wcześniejsza procedura z planem zapasowym nadal obowiązuje. Stała kolejność decyzji w modelu dat nie gwarantuje identycznego wyniku całego programu. Wpływ mają limit czasu i równoległe wyszukiwanie na końcu.
 
 ## K4 przy kilku dozwolonych terminach na parę
+
+Przy budowaniu list terminów [restrict_stadium_dates](../solver/matchings.py#L340) łączy ograniczenia z obu rund. Jeżeli w kolejce 1 klub A musi grać u siebie, a B nie może grać u siebie w lustrzanym rewanżu, A i B nie mogą się wtedy spotkać. Oba kluby musiałyby być gospodarzami jesienią. A nie może też pauzować. B może pauzować, bo zakaz gry u siebie nie wymaga rozegrania meczu.
+
+Po tych wykluczeniach liczymy średnią liczbę dostępnych terminów na parę, pomijając pauzy. Przy średniej do pięciu sprawdzamy skojarzenia. Gdy obowiązują tylko wymagania i zakazy gry u siebie, transmisje lub zakazy terminów spotkań, przeznaczamy na tę metodę do 78% pozostałego czasu. Dodatkowe reguły bezpieczeństwa albo odstępu między meczami wymagają zachowania większej części czasu na pełny model. Wtedy próba dostaje do 30% czasu i najwyżej dwie sekundy.
 
 Gdy nie uda się przypisać dat na podstawie wag skojarzeń, [supported_dates](../solver/matchings.py#L129) tworzy model wyboru terminów. Dla każdej pary wymagamy dokładnie jednej daty, a dla każdego klubu jednego meczu lub pauzy w każdej kolejce. Jeżeli w danej kolejce żadne skojarzenie nie zawiera jednocześnie meczów A i B, dodajemy warunek ¬A ∨ ¬B. Gdy każde skojarzenie z A zawiera B, dodajemy implikację A ⇒ B.
 

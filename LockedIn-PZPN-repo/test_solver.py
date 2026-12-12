@@ -270,6 +270,46 @@ class SolverTests(unittest.TestCase):
             with self.assertRaises(ValueError):
                 restricted_dates(9, 41, lo, hi)
 
+    def test_stadium_filter_distinguishes_bye_from_away(self):
+        from solver.matchings import restrict_stadium_dates
+
+        data = dict(teams=list("ABCDE"), legs=2, home_required=[
+            dict(team="A", rounds=[1]), dict(team="B", rounds=[6])],
+            home_forbidden=[dict(team="C", rounds=[1]), dict(team="D", rounds=[6]),
+                            dict(team="E", rounds=[1, 6])])
+        blocked = {frozenset("AD"): {2}}
+        restrict_stadium_dates(data, blocked)
+        # Jesienią A i D mogą grać tylko u siebie, B i C tylko na wyjeździe.
+        self.assertEqual(blocked[frozenset("AD")], {0, 2})
+        self.assertEqual(blocked[frozenset("BC")], {0})
+        self.assertNotIn(frozenset("AB"), blocked)
+        self.assertNotIn(frozenset("CD"), blocked)
+        for club in "AB":
+            self.assertEqual(blocked[frozenset((club, None))], {0})
+        for club in "CDE":
+            self.assertNotIn(frozenset((club, None)), blocked)
+        # Dwa zakazy na tę samą datę lustrzaną wymuszają pauzę E.
+        for club in "ABCD":
+            self.assertEqual(blocked[frozenset((club, "E"))], {0})
+
+    def test_stadium_filter_preserves_independent_schedule(self):
+        from solver.matchings import restrict_stadium_dates
+        from verify_restricted_dates import restricted_dates
+
+        for seed in (51, 52):
+            data, games = restricted_dates(9, seed, 4, 5, roles=32)
+            blocked = {}
+            restrict_stadium_dates(data, blocked)
+            free = [set(data["teams"]) for _ in range(9)]
+            for game in games:
+                pair = frozenset((game["home"], game["away"]))
+                t = (game["round"] - 1) % 9
+                self.assertNotIn(t, blocked.get(pair, ()))
+                free[t].difference_update(pair)
+            for t, clubs in enumerate(free):
+                bye, = clubs
+                self.assertNotIn(t, blocked.get(frozenset((bye, None)), ()))
+
     def test_restricted_dates_respect_mirror_and_tv(self):
         from solver import restricted_schedule
         from verify_restricted_dates import restricted_dates, measure

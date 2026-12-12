@@ -1,0 +1,303 @@
+"""Reproducible large-league stress runs with independent feasible witnesses."""
+import argparse
+import json
+import random
+import statistics
+import time
+from pathlib import Path
+
+from check import validate
+from solver import solve, time_budget
+from pzpn2026.validator import PASS, validate as judge
+from verify_fresh import circle
+
+
+def check_schedule(data, games):
+    """The official validator also checks that the original schedule respects old TV picks."""
+    report = judge(data, dict(status="FEASIBLE", matches=games))
+    if report["verdict"] != PASS:
+        raise ValueError(report["summary"])
+    return validate(data, games)
+
+
+SIZES = {"K3": (16, 20, 24), "K4": (9, 17, 25), "K23": (16, 25)}
+
+
+def instance(kind, seed, size=None):
+    rng = random.Random(seed)
+    n = SIZES[kind][-1] if size is None else size
+    if n not in SIZES[kind]:
+        raise ValueError(f"{kind} does not support {n} teams")
+    legs = 1 if kind == "K23" else 1 + seed % 2
+    teams = [f"T{i}" for i in range(n)]
+    games = [g for g in circle(teams + [None] * (n % 2), legs)
+             if g["home"] and g["away"]]
+    rng.shuffle(teams)
+    data = dict(teams=teams, legs=legs, allow_byes=bool(n % 2), scored=[kind])
+    if kind == "K3" and seed % 4 >= 2:
+        # Shuffle rounds while retaining the mirror and a valid streak bound.
+        order = list(range(n - 1))
+        rng.shuffle(order)
+        for t in order:
+            u = (t + 1) % (n - 1)
+            dates = list(range(n - 1))
+            dates[t], dates[u] = dates[u], dates[t]
+            candidate = []
+            for game in games:
+                leg, index = divmod(game["round"] - 1, n - 1)
+                candidate.append(dict(game, round=1 + dates[index] + leg * (n - 1)))
+            try:
+                validate(data, candidate)
+            except ValueError:
+                continue
+            games = candidate
+            break
+    if kind == "K23":
+        data.update(mode="in_season", previous_schedule=games, played_rounds=6)
+        last = n - 1 + n % 2
+        first = rng.randrange(8, last)
+        for r in [first, *range(7, last)]:
+            candidate = [dict(g, round=2*r+1-g["round"]) if g["round"] in (r, r+1)
+                         else g for g in games]
+            try:
+                validate(data, candidate)
+            except ValueError:
+                continue
+            games = candidate
+            break
+        else:
+            raise ValueError(f"No valid adjacent swap for seed {seed}")
+        pick = rng.choice([g for g in games if g["round"] == r])
+        data["new_tv_picks"] = [dict(id="new", round=r, home=pick["home"],
+                                     teams=[pick["home"], pick["away"]])]
+    old_picks = games
+    if kind == "K23":
+        old_picks = [game for game in games if game["round"] not in (r, r+1)]
+    data["tv_picks"] = [dict(id=f"tv{i}", teams=[g["home"], g["away"]],
+                             round=g["round"], home=g["home"])
+                        for i, g in enumerate(rng.sample(old_picks, n))]
+    data["home_forbidden"] = [dict(id=f"closed{i}", team=g["away"], rounds=[g["round"]])
+                              for i, g in enumerate(rng.sample(games, n))]
+    check_schedule(data, games)
+    return data, games
+
+
+def mixed_instance(kind, seed, size=None):
+    """Combine constraints derived from a verified witness and overlapping security groups."""
+    data, games = instance(kind, seed, size)
+    return add_constraints(data, games, seed)
+
+
+def add_constraints(data, games, seed):
+    rng = random.Random(seed + 50000)
+    teams = data["teams"]
+    n = len(teams)
+    rounds = n - 1 + n % 2
+    hosts = [set() for _ in range(rounds * data["legs"])]
+    dates = {}
+    for g in games:
+        hosts[g["round"] - 1].add(g["home"])
+        pair = tuple(sorted((g["home"], g["away"])))
+        dates.setdefault(pair, []).append(g["round"])
+    data["security_groups"] = []
+    for i in range(n):
+        group = rng.sample(teams, 4)
+        limit = max(len(row.intersection(group)) for row in hosts)
+        if limit < len(group):
+            data["security_groups"].append(dict(id=f"group{i}", teams=group, max_home=limit))
+    data["home_required"] = [dict(id=f"host{i}", team=g["home"], rounds=[g["round"]])
+                             for i, g in enumerate(rng.sample(games, n))]
+    data["forbidden_match"] = []
+    data["separated_matches"] = []
+    for i, pair in enumerate(rng.sample(list(dates), 2*n)):
+        other = rng.choice(list(dates))
+        allowed = [r for r in range(1, len(hosts)+1) if r not in dates[pair]]
+        data["forbidden_match"].append(dict(id=f"ban{i}", teams=list(pair),
+                                            rounds=rng.sample(allowed, 4)))
+        gap = min(abs(a-b) for a in dates[pair] for b in dates[other])
+        if gap >= 3 and set(pair).isdisjoint(other):
+            data["separated_matches"].append(dict(id=f"gap{i}", matches=[list(pair), list(other)],
+                                                  min_gap=min(gap, 6)))
+    check_schedule(data, games)
+    return data, games
+
+
+def split_instance(kind, seed, size=None):
+    """Two independent round robins followed by a bipartite factorization."""
+    n = size or SIZES["K3"][-1]
+    if kind != "K3" or n not in SIZES["K3"]:
+        raise ValueError("Split leagues require 16, 20 or 24 clubs in K3")
+    rng = random.Random(seed)
+    teams = [f"T{i}" for i in range(n)]
+    half = n // 2
+    left, right = teams[:half], teams[half:]
+    games = circle(left, 1) + circle(right, 1)
+    rng.shuffle(left)
+    rng.shuffle(right)
+    for offset in range(half):
+        for i, club in enumerate(left):
+            a, b = club, right[(i + offset) % half]
+            if offset % 2:
+                a, b = b, a
+            games.append(dict(round=half+offset, home=a, away=b))
+    return group_constraints(kind, seed, rng, teams, games)
+
+
+def odd_instance(kind, seed, size=None):
+    """Two odd groups with one cross-group match per internal round, plus a dummy."""
+    n = size or SIZES["K4"][-1]
+    if kind != "K4" or n not in SIZES["K4"]:
+        raise ValueError("Odd groups require 9, 17 or 25 clubs in K4")
+    rng = random.Random(seed)
+    teams = [f"T{i}" for i in range(n)]
+    m = (n + 1) // 2
+    left, right = teams[:m], teams[m:] + [None]
+    games = []
+    for group in (left, right):
+        games.extend(g for g in circle(group + [None], 1) if g["home"] and g["away"])
+    # The unmatched clubs from each group meet. In subsequent rounds
+    # every remaining inter-group pair meets once, with alternating hosts.
+    for offset in range(m):
+        for i, a in enumerate(left):
+            b = right[(i + offset) % m]
+            if b is None:
+                continue
+            t = i + 1 if offset == 0 else m + offset
+            home, away = (b, a) if offset % 2 else (a, b)
+            games.append(dict(round=t, home=home, away=away))
+    return group_constraints(kind, seed, rng, teams, games)
+
+
+def group_constraints(kind, seed, rng, teams, games):
+    n = len(teams)
+    rounds = n - 1 + n % 2
+    legs = 1 + seed % 2
+    if legs == 2:
+        games += [dict(round=g["round"] + rounds, home=g["away"], away=g["home"])
+                  for g in games]
+    rng.shuffle(teams)
+    data = dict(teams=teams, legs=legs, scored=[kind],
+                tv_picks=[dict(id=f"tv{i}", teams=[g["home"], g["away"]],
+                               round=g["round"], home=g["home"])
+                          for i, g in enumerate(rng.sample(games, n))],
+                home_forbidden=[dict(id=f"closed{i}", team=g["away"], rounds=[g["round"]])
+                                for i, g in enumerate(rng.sample(games, n))])
+    if n % 2:
+        data["allow_byes"] = True
+    return add_constraints(data, games, seed)
+
+
+def repair_cycle(seed, size=None, length=3):
+    """Move broadcasts along a cycle of future rounds, preserving a verified witness."""
+    data, _ = instance("K23", seed, size)
+    previous = data["previous_schedule"]
+    rng = random.Random(seed)
+    rng.shuffle(previous)
+    future = range(data["played_rounds"] + 1, max(g["round"] for g in previous) + 1)
+    if not 3 <= length <= 6:
+        raise ValueError("Cycle length must be between 3 and 6")
+    for _ in range(500):
+        dates = rng.sample(future, length)
+        move = dict(zip(dates, dates[1:] + dates[:1]))
+        games = [dict(game, round=move.get(game["round"], game["round"])) for game in previous]
+        try:
+            validate(dict(teams=data["teams"], allow_byes=True), games)
+        except ValueError:
+            continue
+        break
+    else:
+        raise ValueError(f"No valid {length}-round cycle for seed {seed}")
+
+    def pick(game, index):
+        return dict(id=str(index), teams=[game["home"], game["away"]],
+                    round=game["round"], home=game["home"])
+
+    unchanged = [g for g in previous if g["round"] not in move]
+    data["tv_picks"] = [pick(g, i) for i, g in enumerate(rng.sample(unchanged, 12), 10)]
+    data["new_tv_picks"] = [pick(rng.choice([g for g in games if g["round"] == t]), i)
+                            for i, t in enumerate(dates[:-1])]
+    closed = rng.choice([g for g in games if g["round"] == dates[-1]])["away"]
+    data["home_forbidden"] = [dict(id="closure", team=closed, rounds=[dates[-1]])]
+    check_schedule(data, games)
+    return data, games
+
+
+def measure(data, games):
+    stats = check_schedule(data, games)
+    if "previous_schedule" not in data:
+        return stats["breaks"]
+    return sum(g not in data["previous_schedule"] for g in games)
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--count", type=int, default=3)
+    parser.add_argument("--seed", type=int, default=42)
+    parser.add_argument("--seconds", type=float, help="Override the default solver budget")
+    parser.add_argument("--output", type=Path, required=True)
+    variants = parser.add_mutually_exclusive_group()
+    variants.add_argument("--repair-cycle", action="store_true", help="K23 with a cycle of future rounds")
+    parser.add_argument("--cycle-length", type=int, choices=range(3, 7))
+    variants.add_argument("--odd-groups", action="store_true", help="K4 with two odd groups")
+    variants.add_argument("--split", action="store_true", help="K3 with two equal groups")
+    variants.add_argument("--mixed", action="store_true", help="Add multiple interacting hard constraints")
+    parser.add_argument("--size", type=int, choices=sorted(set().union(*SIZES.values())),
+                        help="Run only categories supporting this number of teams")
+    args = parser.parse_args()
+    if args.cycle_length and not args.repair_cycle:
+        parser.error("--cycle-length requires --repair-cycle")
+    generate = mixed_instance if args.mixed else instance
+    kinds = ["K23"] if args.repair_cycle else list(SIZES)
+    if args.split:
+        generate, kinds = split_instance, ["K3"]
+    if args.odd_groups:
+        generate, kinds = odd_instance, ["K4"]
+    if args.size is not None:
+        kinds = [kind for kind in kinds if args.size in SIZES[kind]]
+        if not kinds:
+            parser.error("Unsupported size for this variant")
+    args.output.parent.mkdir(exist_ok=True, parents=True)
+    rows = []
+    with args.output.open("x") as stream:
+        for seed in range(args.seed, args.seed + args.count):
+            for kind in kinds:
+                if args.repair_cycle:
+                    data, witness = repair_cycle(seed, args.size, args.cycle_length or 3)
+                else:
+                    data, witness = generate(kind, seed, args.size)
+                first = []
+                budget = args.seconds if args.seconds is not None else time_budget(data)
+                started = time.monotonic()
+                def remember(answer):
+                    if not first and answer["status"] == "FEASIBLE":
+                        first.append((time.monotonic() - started, answer["matches"]))
+
+                result = solve(data, budget, remember)
+                elapsed = time.monotonic() - started
+                ok = result["status"] == "FEASIBLE"
+                row = dict(seed=seed, mixed=args.mixed, cycle=args.repair_cycle, split=args.split, kind=kind,
+                           teams=len(data["teams"]), budget=budget, status=result["status"],
+                           first=round(first[0][0], 3) if first else None, elapsed=round(elapsed, 3),
+                           first_cost=measure(data, first[0][1]) if first else None,
+                           cost=measure(data, result["matches"]) if ok else None,
+                           witness=measure(data, witness))
+                if args.odd_groups:
+                    row["odd_groups"] = True
+                if args.repair_cycle:
+                    row["cycle_length"] = args.cycle_length or 3
+                if ok and first and kind != "K4" and row["cost"] > row["first_cost"]:
+                    raise ValueError(f"{kind}, seed {seed}: final result worse than first")
+                print(json.dumps(row), file=stream, flush=True)
+                rows.append(row)
+    for kind in kinds:
+        batch = [r for r in rows if r["kind"] == kind]
+        valid = [r for r in batch if r["first"] is not None]
+        if valid:
+            print(kind, len(valid), "/", len(batch), "median first", statistics.median(
+                r["first"] for r in valid), "median cost", statistics.median(r["cost"] for r in valid))
+    if any(r["first"] is None for r in rows):
+        raise SystemExit("Failed to solve a case with a verified witness")
+
+
+if __name__ == "__main__":
+    main()

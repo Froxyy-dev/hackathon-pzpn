@@ -1,0 +1,40 @@
+K1/K1_01.input.json FEASIBLE 0.516 s {'breaks': 44, 'K6': False, 'K7': True, 'K8': False}
+K1/K1_02.input.json INFEASIBLE_PROVEN 0.415 s ['TV1', 'TV2', 'TV3', 'TV4']
+K13/K13_01.input.json FEASIBLE 0.528 s {'breaks': 22, 'K6': False, 'K7': True, 'K8': False}
+K13/K13_02.input.json INFEASIBLE_PROVEN 0.417 s ['TV1', 'Z1']
+K14/K14_01.input.json FEASIBLE 0.522 s {'breaks': 24, 'K6': False, 'K7': True, 'K8': False}
+K14/K14_02.input.json INFEASIBLE_PROVEN 0.566 s ['B1', 'N1', 'N2']
+K15/K15_01.input.json FEASIBLE 0.365 s {'breaks': 20, 'K6': False, 'K7': True, 'K8': False}
+K15/K15_02.input.json INFEASIBLE_PROVEN 0.367 s ['TV2', 'M1']
+K16/K16_01.input.json FEASIBLE 0.315 s {'breaks': 22, 'K6': False, 'K7': True, 'K8': False}
+K16/K16_02.input.json INFEASIBLE_PROVEN 0.416 s ['TV1', 'TV2', 'R1']
+K17/K17_01.input.json FEASIBLE 0.316 s {'breaks': 20, 'K6': False, 'K7': True, 'K8': False}
+K17/K17_02.input.json INFEASIBLE_PROVEN 0.365 s ['G1']
+K18/K18_01.input.json FEASIBLE 0.365 s {'breaks': 16, 'K6': False, 'K7': True, 'K8': True}
+K18/K18_02.input.json INFEASIBLE_PROVEN 0.516 s ['TV1', 'TV2', 'TV3', 'TV4', 'TV5']
+K19/K19_01.input.json INFEASIBLE_PROVEN 0.516 s ['TV2', 'TV3', 'TV4', 'TV5']
+K19/K19_02.input.json INFEASIBLE_PROVEN 0.415 s ['TV1', 'TV2', 'TV3', 'TV4', 'TV5', 'B1']
+K20/K20_01.input.json INFEASIBLE_PROVEN 0.515 s ['TV1', 'TV2', 'TV3', 'TV4', 'TV5', 'TV6', 'TV7']
+K20/K20_02.input.json INFEASIBLE_PROVEN 0.365 s ['TV2', 'TV3', 'B1']
+K5/K5_01.input.json FEASIBLE 0.365 s {'breaks': 6, 'K6': False, 'K7': True, 'K8': False}
+K5/K5_02.input.json FEASIBLE 0.366 s {'breaks': 6, 'K6': False, 'K7': True, 'K8': False}
+K6/K6_01.input.json FEASIBLE 0.415 s {'breaks': 8, 'K6': True, 'K7': True, 'K8': False}
+K6/K6_02.input.json FEASIBLE 0.415 s {'breaks': 8, 'K6': True, 'K7': True, 'K8': False}
+K7/K7_01.input.json FEASIBLE 0.365 s {'breaks': 6, 'K6': False, 'K7': True, 'K8': True}
+K7/K7_02.input.json FEASIBLE 0.365 s {'breaks': 12, 'K6': False, 'K7': True, 'K8': False}
+K8/K8_01.input.json FEASIBLE 0.427 s {'breaks': 8, 'K6': False, 'K7': True, 'K8': True}
+K8/K8_02.input.json FEASIBLE 0.425 s {'breaks': 18, 'K6': False, 'K7': True, 'K8': True}
+L1/L1_01.input.json FEASIBLE 0.466 s {'breaks': 94, 'K6': False, 'K7': True, 'K8': False}
+L1/L1_02.input.json INFEASIBLE_PROVEN 0.816 s ['TV1', 'TV2', 'TV3', 'TV4', 'TV5', 'TV6', 'TV7', 'TV8']
+L2/L2_01.input.json FEASIBLE 0.466 s {'breaks': 198, 'K6': False, 'K7': True, 'K8': False}
+L2/L2_02.input.json INFEASIBLE_PROVEN 0.616 s ['TV1', 'TV2', 'TV4', 'TV5']
+L4/L4_01.input.json FEASIBLE 0.415 s {'breaks': 88, 'K6': False, 'K7': True, 'K8': False}
+L4/L4_02.input.json FEASIBLE 0.365 s {'breaks': 92, 'K6': False, 'K7': True, 'K8': False}
+L5/L5_01.input.json FEASIBLE 0.515 s {'breaks': 14, 'K6': False, 'K7': True, 'K8': False}
+L5/L5_02.input.json FEASIBLE 0.616 s {'breaks': 16, 'K6': True, 'K7': True, 'K8': False}
+base/base_01.input.json FEASIBLE 0.316 s {'breaks': 6, 'K6': True, 'K7': True, 'K8': True}
+base/base_02.input.json FEASIBLE 0.365 s {'breaks': 8, 'K6': False, 'K7': True, 'K8': True}
+base/base_03.input.json FEASIBLE 0.365 s {'breaks': 16, 'K6': False, 'K7': True, 'K8': True}
+base/base_04.input.json INFEASIBLE_PROVEN 0.365 s ['TV1', 'TV3', 'TV4', 'TV5']
+base/base_05.input.json INFEASIBLE_PROVEN 0.466 s ['TV1', 'TV2', 'TV3', 'TV4', 'TV5', 'B1']
+Zapisano 39 odpowiedzi. Błędy i UNKNOWN łącznie 0.

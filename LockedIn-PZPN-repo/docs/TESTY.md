@@ -1,0 +1,131 @@
+# Co zostało sprawdzone
+
+[Pełny log z przygotowania repo](../reports/verification.txt) pochodzi z `python verify.py --full` w czystym środowisku Python 3.12 po instalacji z `requirements.txt`. Dla nowej serii z tego logu można ustawić `python verify_fresh.py --seed 14598144062669788043`.
+
+| Kontrola | Wynik | Interpretacja |
+|---|---:|---|
+| [Testy jednostkowe](../test_solver.py) | 18/18 | M.in. gospodarz, pauzy, rewanże, limit czasu, K16, granice liczby przerw |
+| [Pełny przegląd dla 4 drużyn](../verify_small.py) | 150/150 | 36 wykonalnych i 114 sprzecznych. Porównano z 384 możliwymi terminarzami dla danego wariantu rund oraz sprawdzono redukcję konfliktów. |
+| [Nowe dane](../verify_fresh.py) | 60/60 | 30 par przypadków o 8, 10, 12, 14 i 16 drużynach, z jedną rundą albo lustrem |
+| [Oficjalne testy jawne](../pzpn2026/tests/) | 39/39 | Niezmieniony walidator organizatora i lokalne sumowanie punktów według karty |
+| [Zmiana nazw i kolejności](../shuffle_tests.py) | 195/195 | Pięć powtórzeń 39 testów. Zachowują strukturę kombinatoryczną. |
+| [API treningowe](../reports/LockedIn-API.json) | 73/73 | Odrębny zapis z serwera z 11 grudnia, 155/155. Wywołanie `verify.py` nie łączy się z API. |
+
+## Dlaczego wynik nie zależy od wzorców jury
+
+1. `solver.py` odczytuje plik przekazany jako `--input`. `check.py` korzysta z danych oraz znalezionego terminarza. Zawartość obrazu wykonawczego kontrolują [Dockerfile](../Dockerfile) i [.dockerignore](../.dockerignore).
+2. `batch.py` wybiera wyłącznie `*.input.json` w katalogu testów PZPN. Każdy proces dostaje jeden plik z danymi. Dopiero `score_public.py` czyta `*.expected.json` i używa walidatora do oceny gotowych wyników. W teście permutacji odpowiedź wzorcowa również trafia do walidatora po wywołaniu solvera.
+3. `verify_fresh.py` generuje terminarz metodą kołową. Ustala transmisje jednej pełnej kolejki. W drugim przypadku przesuwa dokładnie jedną transmisję na inny termin tej samej rundy. Dwie pozostałe drużyny nadal muszą grać ze sobą w pierwotnej kolejce, co dowodzi sprzeczności. Każde wywołanie startuje w świeżym katalogu z `solver.py`, `check.py` i pojedynczym wejściem. To test tej konkretnej rodziny konfliktów.
+4. W API nazwa testu służy do jego pobrania. Solver dostaje dane problemu i limit czasu. Raport ma `attempts=1` dla każdego przypadku. Część żądań sieciowych wymagała ponowienia z powodu ograniczenia częstotliwości. Serwer zarejestrował po jednej ocenionej odpowiedzi.
+
+## Wyniki optymalizacji dla jawnych instancji
+
+| Przypadek | Pierwszy wynik jury | Cel jury | Osiągnięte przerwy |
+|---|---:|---:|---:|
+| base_01 | 18 | 6 | 6 |
+| base_02 | 22 | 8 | 8 |
+| K5_01 | 20 | 6 | 6 |
+| K5_02 | 18 | 6 | 6 |
+| L5_01 | 84 | 14 | 14 |
+| L5_02 | 92 | 16 | 16 |
+
+W oddzielnych próbach API L5 otrzymaliśmy kolejno 14, 16, 14 i 16 przerw. Każdy z wyników spełnił cel jury. Plik statusowy API przechowuje oceny i czas zaliczenia, bez danych prywatnych instancji i liczby przerw. Te liczby zanotowaliśmy z odpowiedzi na wysyłkę. Dla testów bez K5 lub L5 liczba przerw jest raportowana, lecz nie jest samodzielnym celem optymalizacji.
+
+## Jak czytać raporty
+
+- [Wyniki według testu](../reports/summary.txt), [kompletna ocena](../reports/report.json) i [wyniki z permutacjami](../reports/PZPN-wyniki.txt) odpowiadają dołączonym 39 odpowiedziom.
+- [Pomiary czasów](../reports/timings.txt) obejmują import Pythona w osobnym procesie z dwoma dozwolonymi CPU i limitem przestrzeni adresowej 1 GiB. Najdłuższy pomiar z tej próby wyniósł 0,816 s dla L1_02. Inny sprzęt i inne przypadki mogą dać inne czasy.
+- [Ponowne sprawdzenie](../reports/verification.txt) obejmuje świeży rozruch i ponowne rozwiązanie testów. Ścieżki pod `out/` w logu opisują katalog roboczy danej próby. Każdy nowy przebieg tworzy osobny katalog.
+- Heurystyki i podział czasu rozwijano na testach jawnych. Testy ukryte, finałowy obraz uruchomiony u jury i punktacja pokazu pozostają niewiadomymi.
+
+[Powrót do instrukcji](../README.md)
+
+## Test obciążeniowy dla K3, K4 i K23
+
+Uruchom w katalogu projektu. Wskaż nową nazwę pliku dla każdej serii.
+
+```bash
+python stress.py --seed 42 --count 6 --seconds 5 --output out/stress-42.jsonl
+```
+
+Każde ziarno generuje trzy ligi. Generator tworzy poprawny terminarz, sprawdza go niezależnie i przekazuje solverowi tylko wymagania zadania. W K23 przekazuje również poprzedni sezon. Test wykrywa zgłoszenie sprzeczności albo brak odpowiedzi dla znanego rozwiązania. Sprawdza też poprawność meczów i mierzy czas do pierwszej odpowiedzi wewnątrz procesu. Pominięcie opcji `--seconds` uruchamia serię z budżetem solvera dla danego zadania.
+
+[Porównanie serii pięciosekundowych](../reports/stress.csv) obejmuje ziarna 42–47. W K3 koszt oznacza przerwy, w K23 zmienione spotkania. W K4 przerwy są informacyjne, liczy się poprawność. Kolumna `witness_cost` opisuje przykład wykonalny, którego koszt można czasem poprawić. Czasy zależą od obciążenia procesora. Ziarna 42, 43, 46 i 47 zawierają próbę zamiany kolejek w K3. Te przypadki nadal wymagają pracy nad jakością wyniku.
+
+### Duże ligi z nakładającymi się ograniczeniami
+
+```bash
+python stress.py --mixed --seed 94 --count 6 --seconds 5 --output out/mixed-94.jsonl
+```
+
+Wariant mieszany dodaje grupy bezpieczeństwa, obowiązkowych gospodarzy, zakazane terminy par i odstępy. Każdy warunek pochodzi z poprawnego sezonu. Każdy zwrócony terminarz przechodzi niezależne sprawdzenie w `check.py`.
+
+[Porównanie pierwszych rozwiązań K3](../reports/k3-start.csv) obejmuje osiem lig z zamianą kolejek z podstawowego generatora. Kolumny initial i final podają sumę przerw w pierwszym i ostatnim opublikowanym wyniku w budżecie 5 s. Każda seria miała dostęp do dwóch rdzeni. Obciążenie maszyny podczas serii było różne, dlatego czas oznacza pojedynczy pomiar. Wynik wzorcowy generatora jest osiągalny i może być gorszy od optimum.
+
+### K23 z trzema kolejkami
+
+```bash
+python stress.py --repair-cycle --seed 1000 --count 12 --seconds 4 --output out/repair-cycle.jsonl
+```
+
+Dwie transmisje wymagają przesunięć w trzech kolejkach. Generator wyznacza wykonalny wariant przez cykliczną zamianę tych kolejek. Stare transmisje losuje z meczów poza tym cyklem. Każdy wariant generatora sprawdza poprawność danych i terminarza wzorcowego walidatorem PZPN przed uruchomieniem solvera. Taką samą kontrolę przechodzi zwrócony terminarz. Wcześniejsza wersja generatora mogła przydzielić starej transmisji datę z naprawionego sezonu. Wiersze K23 w raporcie stress.csv pochodzą z powtórnego pomiaru na poprawionych danych.
+
+[Porównanie K23](../reports/k23-cycle.csv) podaje liczbę zmienionych meczów w 4 sekundy. Wariant rozszerzony po odblokowaniu dodatkowej kolejki sprawdza też, czy można poprawić wynik, dopuszczając zmiany spotkań wskazanych drużyn w całym pozostałym sezonie. Pomiary obejmują pojedynczy przebieg. Kolejne uruchomienia mogą dać inne wyniki w tym samym czasie.
+
+[Porównanie pierwszego i końcowego wyniku K23](../reports/k23-first.csv) obejmuje ziarna 42–47 z generatora podstawowego i 200–207 z wariantu mieszanego. Obie wersje miały 4 s na instancję. Czas pierwszego wyniku liczymy od wejścia do solvera. Koszt oznacza liczbę par, którym zmieniono termin lub gospodarza. W kolumnach first suma spadła z 353 do 283, a w kolumnach final z 219 do 206. Mediana czasu do pierwszego wyniku wzrosła z 0,275 do 0,393 s. Seria mieszana obejmuje też jeden przypadek z gorszym wynikiem końcowym. Program `stress.py` zapisuje koszt pierwszej i końcowej odpowiedzi i wykrywa utratę lepszego wyniku w K3 i K23.
+
+### K23 z odstępami i zakazami
+
+[Porównanie wyboru terminów](../reports/k23-limits.csv) obejmuje ziarna 200–207 i 280–287 w wariancie mieszanym z limitem 3 s. Przed zmianą wybór trzeciej kolejki uwzględniał tylko transmisje i dostępność drużyn. Dodatkowe filtry obejmują zakazy par, odstępy, wymuszone pauzy przy obowiązku gry u siebie i kolizje ról. W tej serii suma zmian w pierwszych odpowiedziach spadła z 415 do 328, a w końcowych z 298 do 286. Obydwie wersje sprawdzono na tych samych wejściach. Czas zależy od obciążenia procesora.
+
+### K23 przy zachowanym terminie transmisji
+
+`python verify_closures.py` sprawdza kolejno każdy przyszły mecz w dwóch syntetycznych ligach po 6. kolejce. W każdej próbie gospodarz traci dostęp do stadionu, a TV wymaga tego samego meczu w tym samym terminie u drugiego klubu. Dla 16 klubów 56 prób wymaga jednej zmiany, a 16 wymaga dwóch. Dla 25 klubów 228 prób wymaga jednej. Wszystkie 300 wyników przechodzi walidator PZPN i check.py. Test celowo wymaga odpowiedzi z repair_hosts bez pomocy pełnego modelu.
+
+Przy jednej wymuszonej zmianie jedyny kandydat o koszcie 1 to odwrócenie gospodarza. Jeśli jest niepoprawny, odwrócenie jeszcze jednej pary, które przejdzie walidację, daje optimum. Gdy wyszukiwanie lokalne zawiedzie, solver przechodzi do CP-SAT. Test obejmuje dwa konkretne terminarze kołowe.
+
+### K3 z krótkim budżetem
+
+Dla trudnych lig 24-zespołowych uruchom w katalogu repozytorium z nowymi nazwami wyjściowymi
+
+```bash
+python stress.py --mixed --size 24 --seconds 5 --seed 6123 --count 1 --output out/try-6123.jsonl
+python stress.py --mixed --size 24 --seconds 5 --seed 6146 --count 1 --output out/try-6146.jsonl
+```
+
+Jeżeli próba z limitem dwóch przerw na klub zakończy się przed wyznaczonym czasem bez wyniku, pozostały czas można przeznaczyć na próbę z limitem trzech. To ograniczenie dotyczy pierwszej rundy i uwzględnia przerwy już wymuszone. Na tych dwóch danych koszt pierwszego rozwiązania spadł odpowiednio z 422 do 162 i z 200 do 70. Generator dysponuje rozwiązaniami o kosztach 154 i 62. Żadna z tych liczb nie jest dowodem optimum.
+
+W [porównaniu ustawień presolve](../reports/k3-presolve.csv) na 20 syntetykach K3 z 24 klubami i budżetem 5 s mierzyliśmy czas i koszt do pierwszego rozwiązania. Wariant fast ogranicza liczbę iteracji presolve również przy limicie dwóch przerw. Standard stosuje pojedynczą iterację dopiero dla trzech przerw. Wariant fast był średnio szybszy, ale miał łącznie 1400 przerw wobec 1390, dlatego przy jednolitym limicie dwóch przerw pozostał standard. Później dodaliśmy osobną próbę z limitami zależnymi od klubu. Ziarna wskazuje pierwsza kolumna. Wynik może zależeć od obciążenia.
+
+### Ligi z dwiema grupami i powtarzalność K3
+
+`python stress.py --split --size 24 --seed 8000 --count 10 --seconds 5 --output out/split-test.jsonl` tworzy ligi, w których początkowy wzorzec składa się z dwóch rozgrywek grupowych oraz wszystkich spotkań między grupami. Wariant dwurundowy odwraca gospodarzy. Z gotowych meczów generator wyprowadza m.in. wymagania TV, niedostępność stadionów, ograniczenia bezpieczeństwa i odstępy. Solver otrzymuje same wymagania. Walidator PZPN sprawdza zarówno wzorzec, jak i pierwszą i końcową odpowiedź. Wzorzec dowodzi wykonalności, jego liczba przerw nie musi być minimalna.
+
+`python verify_starts.py --split --size 24 --seed 8100 --count 4 --repeat 2` mierzy wyłącznie `bounded_start`. Bez opcji `--split` korzysta z generatora mieszanego. Czas obejmuje budowę modelu, a budżet 2,6 s (2 s z `--short`) dotyczy wyszukiwania po utworzeniu Season. Puste pole liczby przerw sygnalizuje brak wyniku z tej ścieżki. W [pomiarze powtarzalności](../reports/k3-repeat.csv) dla 16, 20 i 24 klubów drugi przebieg w każdym z 12 przypadków zwrócił tę samą listę meczów co pierwszy. Różne obciążenie i sprzęt mogą zmienić wynik.
+
+[Porównanie limitów indywidualnych](../reports/k3-adaptive.csv) obejmuje 52 ligi po 24 kluby, bez późniejszego poprawiania terminarza. W 36 próbach liczba przerw spadła, w 16 pozostała taka sama. Suma spadła z 3666 do 3262, a mediana czasu od rozpoczęcia budowy modelu do sprawdzonego wyniku wynosiła odpowiednio 0,744 s i 0,709 s. Porównanie dotyczy dwóch ustawień bounded_start, z wcześniejszymi limitami jednolitymi i z dodatkową próbą dobierającą limit do wymuszonych ról. To pomiar lokalny z limitem czasu. Nie dowodzi optymalności ani przewagi na innych danych. W celu powtórzenia pojedynczego pomiaru podaj verify_starts.py ziarno z tabeli, opcje `--count 1 --repeat 1`, opcję `--short` dla budżetu 2,0 i `--split` dla generatora split.
+
+### K23 z dwiema nowymi transmisjami
+
+Gdy zmiany TV dotyczą trzech terminów, przegląd w `round_trade` uwzględnia dodatkową czwartą kolejkę. Dla każdej pary bit oznacza jeden z możliwych terminów. Znaleziony plan jest wskazówką dla lokalnego modelu. Dopiero CP-SAT ustala gospodarzy, a niezależna kontrola sprawdza poprawność terminarza. Dwie początkowe próby lokalne używają `optimize_with_core`.
+
+[Osiem cykli po trzy sekundy](../reports/k23-four-rounds.csv) daje łącznie 156 → 121 zmian w pierwszych odpowiedziach oraz 107 → 108 na końcu. W jednym przypadku wynik końcowy pogorszył się o jeden, w pozostałych był równy. [Osiem instancji mieszanych](../reports/k23-mixed-core.csv) daje 153 → 141 na starcie i po 137 na końcu. Można je odtworzyć odpowiednio przez `python stress.py --repair-cycle --seed 8700 --count 8 --seconds 3 --output out/rounds-test.jsonl` i `python stress.py --mixed --size 25 --seed 8600 --count 8 --seconds 3 --output out/mixed-test.jsonl`. W przypadku drugiego polecenia porównujemy wyłącznie wiersze K23.
+
+[Seria z pełnym budżetem](../reports/stress-7200.csv) obejmuje ziarna 7200–7239 i 120 zweryfikowanych odpowiedzi. Kolejne partie po 10 ziaren uruchamialiśmy podczas rozwoju programu. Po zatrzymaniu procesu ostatnie ziarno 7239 uruchomiono osobno. To dziennik prób różnych wersji, dlatego do porównania zmian służą osobne raporty z pomiarem na tych samych wejściach.
+
+### K23 przy ustalonych terminach
+
+- `python verify_orientations.py` porównuje funkcję `orient_plan` z przeglądem wszystkich możliwości wyboru gospodarza przyszłych meczów dla zadanego zestawu terminów. W 192 próbach dla 4 i 5 klubów uzyskano 77 zgodnych minimów i 115 zgodnych odrzuceń. Każda próba dotyczy jednego przydziału terminów. To nie rozstrzyga wykonalności całej ligi.
+- [48 pomiarów pierwszej odpowiedzi](../reports/k23-orient-confirmed.csv) obejmuje ziarna 9600–9623 dla generatorów mixed i cycle, po 25 klubów. Mierzono czas od wejścia do solve do pierwszej odpowiedzi przy budżecie 4 s bez importu Pythona i bez zapisu pliku. Pomiar przerwano w pierwszym wywołaniu zwrotnym po sprawdzeniu rozwiązania. Mediana czasu spadła z 0,413 do 0,125 s, a suma zmian z 839 do 833.
+- [12 osobnych pomiarów całego wyszukiwania](../reports/k23-orient-held.csv) przy limicie 3 s dało 204 → 200 zmian w pierwszych odpowiedziach oraz po 191 w końcowych. W obu seriach pomiary początkowe dotyczą poprzedniego wariantu z pełnym modelem i zamrożonymi terminami, końcowe dotyczą osobnego modelu gospodarzy.
+- `python stress.py --repair-cycle --cycle-length 6 --seed 9300 --count 10 --seconds 4 --output out/chain-test.jsonl` generuje dłuższe cykle obejmujące sześć terminów i pięć nowych transmisji. Program potwierdza wykonalność generatora i sprawdza obie odpowiedzi walidatorem organizatora. Długość cyklu można ustawić od 3 do 6.
+
+### Przerwanie procesu po zapisie
+
+`python verify_interrupt.py --seed 9800 --count 4` wymaga Linuksa z taskset i prlimit. Każda próba uruchamia solver w osobnym katalogu z maksymalnie dwoma logicznymi CPU i limitem przestrzeni adresowej 1 GiB. Skrypt co około 5 ms sprawdza plik, a po zauważeniu odpowiedzi FEASIBLE czeka od 0 do 300 ms i zabija wyłącznie swój proces testowy, o ile wciąż działa. Weryfikuje obie wersje pliku i odrzuca utratę jakości w K3 oraz K23. W [20 próbach](../reports/interrupt.csv) przerwano 18 procesów, a dwa skończyły wcześniej samodzielnie. Wszystkie pozostawione pliki były poprawne. Test obejmuje czas rozruchu, ale nie symuluje przerwania przed znalezieniem pierwszego rozwiązania.
+
+### K4 z dwiema grupami i pauzami
+
+`python stress.py --odd-groups --size 25 --seed 10200 --count 12 --seconds 4 --output out/odd-10200.jsonl` sprawdza pierwszą i końcową odpowiedź dla lig z dwiema grupami. Wzorzec powstaje z rozgrywek wewnątrz grup i spotkań między nimi. Pusta pozycja w jednej z grup wyznacza pauzę. Dla parzystych ziaren generator tworzy jedną rundę, dla nieparzystych także rundę rewanżową.
+
+`python verify_byes.py` sprawdza 12 prób dla 9, 17 i 25 klubów. W każdej parze przypadków zmieniamy jeden wybór TV. Dwie różne kolejki wymuszają wtedy pauzę tego samego klubu w tej samej rundzie, choć żaden mecz się nie powtarza. Taka liga jest sprzeczna, ponieważ każdy klub gra z pozostałymi dokładnie raz i musi pauzować dokładnie raz na rundę.

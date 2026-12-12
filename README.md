@@ -28,3 +28,20 @@ git worktree add --detach ../pzpn-backup solver-v1
 ```
 
 Wersję otworzysz w `../pzpn-backup/LockedIn-PZPN-repo`. Jeśli chcesz ją dalej rozwijać, w nowym katalogu wykonaj `git switch -c rozwoj-z-v1`.
+
+## Zapisane wersje
+
+| Tag | Zakres | Walidacja lokalna |
+|---|---|---|
+| `solver-v1` | Solver i przykłady przed wydzieleniem wyboru gospodarzy K23 | 45/45, 195/195 pkt |
+| `solver-v2` | Wczesny zapis planu K23 po rozwiązaniu mniejszego modelu gospodarzy | 45/45, 195/195 pkt |
+
+Tagi wskazują konkretne wersje programu. Raporty dotyczą testów jawnych, ostateczna ocena zależy też od testów ukrytych i jury.
+
+## Panel i prezentacja
+
+Po instalacji zależności w katalogu `LockedIn-PZPN-repo` uruchom `python server.py` i otwórz [panel](http://127.0.0.1:8765/). Do prezentacji przygotowaliśmy [14 slajdów](LockedIn-PZPN-repo/prezentacja/Kolejka-pokaz.pdf), [pełny PDF](LockedIn-PZPN-repo/prezentacja/Kolejka.pdf) i [scenariusz](LockedIn-PZPN-repo/prezentacja/Scenariusz.md).
+
+## Testy
+
+Do kontroli z walidatorem jury rozpakuj pakiet etapu 2 tak, aby w `LockedIn-PZPN-repo/pzpn2026/` były katalogi `validator/` i `tests/`. Instrukcje znajdują się w [README projektu](LockedIn-PZPN-repo/README.md). Sam solver, panel oraz przykład `python prezentacja/przebieg.py` działają bez tego pakietu.

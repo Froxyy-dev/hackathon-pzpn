@@ -1,0 +1,136 @@
+
+→ python -m unittest -q
+----------------------------------------------------------------------
+Ran 18 tests in 3.087s
+
+OK
+
+→ python verify_small.py
+{'INFEASIBLE_PROVEN': 114, 'FEASIBLE': 36}
+
+→ python verify_fresh.py
+Powtórzenie serii: python verify_fresh.py --seed 14598144062669788043
+n=8, legs=1 — zaliczono 3 pary
+n=8, legs=2 — zaliczono 3 pary
+n=10, legs=1 — zaliczono 3 pary
+n=10, legs=2 — zaliczono 3 pary
+n=12, legs=1 — zaliczono 3 pary
+n=12, legs=2 — zaliczono 3 pary
+n=14, legs=1 — zaliczono 3 pary
+n=14, legs=2 — zaliczono 3 pary
+n=16, legs=1 — zaliczono 3 pary
+n=16, legs=2 — zaliczono 3 pary
+Zaliczono 60/60 prób (30 wykonalnych, 30 sprzecznych).
+
+→ python batch.py pzpn2026/tests out/verify-43js1pay/public
+K1/K1_01.input.json FEASIBLE 0.479 s {'breaks': 44, 'K6': False, 'K7': True, 'K8': False}
+K1/K1_02.input.json INFEASIBLE_PROVEN 0.465 s ['TV1', 'TV2', 'TV3', 'TV4']
+K13/K13_01.input.json FEASIBLE 0.415 s {'breaks': 22, 'K6': False, 'K7': True, 'K8': False}
+K13/K13_02.input.json INFEASIBLE_PROVEN 0.466 s ['TV1', 'Z1']
+K14/K14_01.input.json FEASIBLE 0.417 s {'breaks': 24, 'K6': False, 'K7': True, 'K8': False}
+K14/K14_02.input.json INFEASIBLE_PROVEN 0.465 s ['B1', 'N1', 'N2']
+K15/K15_01.input.json FEASIBLE 0.415 s {'breaks': 20, 'K6': False, 'K7': True, 'K8': False}
+K15/K15_02.input.json INFEASIBLE_PROVEN 0.415 s ['TV2', 'M1']
+K16/K16_01.input.json FEASIBLE 0.365 s {'breaks': 22, 'K6': False, 'K7': True, 'K8': False}
+K16/K16_02.input.json INFEASIBLE_PROVEN 0.415 s ['TV1', 'TV2', 'R1']
+K17/K17_01.input.json FEASIBLE 0.365 s {'breaks': 20, 'K6': False, 'K7': True, 'K8': False}
+K17/K17_02.input.json INFEASIBLE_PROVEN 0.415 s ['G1']
+K18/K18_01.input.json FEASIBLE 0.415 s {'breaks': 16, 'K6': False, 'K7': True, 'K8': True}
+K18/K18_02.input.json INFEASIBLE_PROVEN 0.415 s ['TV1', 'TV2', 'TV3', 'TV4', 'TV5']
+K19/K19_01.input.json INFEASIBLE_PROVEN 0.466 s ['TV2', 'TV3', 'TV4', 'TV5']
+K19/K19_02.input.json INFEASIBLE_PROVEN 0.466 s ['TV1', 'TV2', 'TV3', 'TV4', 'TV5', 'B1']
+K20/K20_01.input.json INFEASIBLE_PROVEN 0.465 s ['TV1', 'TV2', 'TV3', 'TV4', 'TV5', 'TV6', 'TV7']
+K20/K20_02.input.json INFEASIBLE_PROVEN 0.415 s ['TV2', 'TV3', 'B1']
+K5/K5_01.input.json FEASIBLE 0.465 s {'breaks': 6, 'K6': False, 'K7': True, 'K8': False}
+K5/K5_02.input.json FEASIBLE 0.415 s {'breaks': 6, 'K6': False, 'K7': True, 'K8': False}
+K6/K6_01.input.json FEASIBLE 0.416 s {'breaks': 8, 'K6': True, 'K7': True, 'K8': False}
+K6/K6_02.input.json FEASIBLE 0.415 s {'breaks': 8, 'K6': True, 'K7': True, 'K8': False}
+K7/K7_01.input.json FEASIBLE 0.466 s {'breaks': 6, 'K6': False, 'K7': True, 'K8': True}
+K7/K7_02.input.json FEASIBLE 0.465 s {'breaks': 12, 'K6': False, 'K7': True, 'K8': False}
+K8/K8_01.input.json FEASIBLE 0.415 s {'breaks': 8, 'K6': False, 'K7': True, 'K8': True}
+K8/K8_02.input.json FEASIBLE 0.415 s {'breaks': 18, 'K6': False, 'K7': True, 'K8': True}
+L1/L1_01.input.json FEASIBLE 0.465 s {'breaks': 94, 'K6': False, 'K7': True, 'K8': False}
+L1/L1_02.input.json INFEASIBLE_PROVEN 0.967 s ['TV1', 'TV2', 'TV3', 'TV4', 'TV5', 'TV6', 'TV7', 'TV8']
+L2/L2_01.input.json FEASIBLE 0.515 s {'breaks': 198, 'K6': False, 'K7': True, 'K8': False}
+L2/L2_02.input.json INFEASIBLE_PROVEN 0.816 s ['TV1', 'TV2', 'TV4', 'TV5']
+L4/L4_01.input.json FEASIBLE 0.465 s {'breaks': 88, 'K6': False, 'K7': True, 'K8': False}
+L4/L4_02.input.json FEASIBLE 0.465 s {'breaks': 92, 'K6': False, 'K7': True, 'K8': False}
+L5/L5_01.input.json FEASIBLE 0.616 s {'breaks': 14, 'K6': False, 'K7': True, 'K8': False}
+L5/L5_02.input.json FEASIBLE 0.870 s {'breaks': 16, 'K6': True, 'K7': True, 'K8': False}
+base/base_01.input.json FEASIBLE 0.516 s {'breaks': 6, 'K6': True, 'K7': True, 'K8': True}
+base/base_02.input.json FEASIBLE 0.466 s {'breaks': 8, 'K6': False, 'K7': True, 'K8': True}
+base/base_03.input.json FEASIBLE 0.621 s {'breaks': 16, 'K6': False, 'K7': True, 'K8': True}
+base/base_04.input.json INFEASIBLE_PROVEN 0.466 s ['TV1', 'TV3', 'TV4', 'TV5']
+base/base_05.input.json INFEASIBLE_PROVEN 0.566 s ['TV1', 'TV2', 'TV3', 'TV4', 'TV5', 'B1']
+Zapisano 39 odpowiedzi. Błędy i UNKNOWN łącznie 0.
+
+→ python score_public.py pzpn2026 out/verify-43js1pay/public --report out/verify-43js1pay/report.json
+base_01   PASS    FEASIBLE           przerwy 6    K5=1.0 K6=1.0
+base_02   PASS    FEASIBLE           przerwy 8    K5=1.0 K7=1.0
+base_03   PASS    FEASIBLE           przerwy 16   K8=1.0
+base_04   PASS    INFEASIBLE_PROVEN
+base_05   PASS    INFEASIBLE_PROVEN
+K1_01     PASS    FEASIBLE           przerwy 44   K1=1.0
+K1_02     PASS    INFEASIBLE_PROVEN               K1=1.0
+K5_01     PASS    FEASIBLE           przerwy 6    K5=1.0
+K5_02     PASS    FEASIBLE           przerwy 6    K5=1.0
+K6_01     PASS    FEASIBLE           przerwy 8    K6=1.0
+K6_02     PASS    FEASIBLE           przerwy 8    K6=1.0
+K7_01     PASS    FEASIBLE           przerwy 6    K7=1.0
+K7_02     PASS    FEASIBLE           przerwy 12   K7=1.0
+K8_01     PASS    FEASIBLE           przerwy 8    K8=1.0
+K8_02     PASS    FEASIBLE           przerwy 18   K8=1.0
+K13_01    PASS    FEASIBLE           przerwy 22   K13=1.0
+K13_02    PASS    INFEASIBLE_PROVEN               K13=1.0
+K14_01    PASS    FEASIBLE           przerwy 24   K14=1.0
+K14_02    PASS    INFEASIBLE_PROVEN               K14=1.0
+K15_01    PASS    FEASIBLE           przerwy 20   K15=1.0
+K15_02    PASS    INFEASIBLE_PROVEN               K15=1.0
+K16_01    PASS    FEASIBLE           przerwy 22   K16=1.0
+K16_02    PASS    INFEASIBLE_PROVEN               K16=1.0
+K17_01    PASS    FEASIBLE           przerwy 20   K17=1.0
+K17_02    PASS    INFEASIBLE_PROVEN               K17=1.0
+K18_01    PASS    FEASIBLE           przerwy 16   K18=1.0
+K18_02    PASS    INFEASIBLE_PROVEN               K18=1.0
+K19_01    PASS    INFEASIBLE_PROVEN               K19=1.0
+K19_02    PASS    INFEASIBLE_PROVEN               K19=1.0
+K20_01    PASS    INFEASIBLE_PROVEN               K20=1.0
+K20_02    PASS    INFEASIBLE_PROVEN               K20=1.0
+L1_01     PASS    FEASIBLE           przerwy 94   L1=1.0
+L1_02     PASS    INFEASIBLE_PROVEN               L1=1.0
+L2_01     PASS    FEASIBLE           przerwy 198  L2=1.0
+L2_02     PASS    INFEASIBLE_PROVEN               L2=1.0
+L4_01     PASS    FEASIBLE           przerwy 88   L4=1.0
+L4_02     PASS    FEASIBLE           przerwy 92   L4=1.0
+L5_01     PASS    FEASIBLE           przerwy 14   L5=1.0
+L5_02     PASS    FEASIBLE           przerwy 16   L5=1.0
+
+Punkty za warunki przed zastosowaniem mnożnika
+K1    10.0000 / 10   testów 2
+K5    10.0000 / 10   testów 4
+K6     5.0000 /  5   testów 3
+K7    10.0000 / 10   testów 3
+K8     5.0000 /  5   testów 3
+K13    5.0000 /  5   testów 2
+K14    5.0000 /  5   testów 2
+K15    5.0000 /  5   testów 2
+K16   10.0000 / 10   testów 2
+K17   10.0000 / 10   testów 2
+K18   10.0000 / 10   testów 2
+K19   10.0000 / 10   testów 2
+K20   15.0000 / 15   testów 2
+L1    10.0000 / 10   testów 2
+L2    10.0000 / 10   testów 2
+L4    10.0000 / 10   testów 2
+L5    15.0000 / 15   testów 2
+PASS 39/39   kwalifikacje 5/5   mnożnik 1
+Testy jawne, bez oceny jury   155.0000 / 155
+
+→ python shuffle_tests.py pzpn2026 --seeds 5
+Seed 8917 • PASS 39/39, pełna ocena 39/39, najdłużej L1_02 0.653 s
+Seed 8918 • PASS 39/39, pełna ocena 39/39, najdłużej L1_02 0.585 s
+Seed 8919 • PASS 39/39, pełna ocena 39/39, najdłużej L1_02 0.589 s
+Seed 8920 • PASS 39/39, pełna ocena 39/39, najdłużej L1_02 0.603 s
+Seed 8921 • PASS 39/39, pełna ocena 39/39, najdłużej L1_02 0.616 s
+
+Wszystkie kontrole zakończone powodzeniem. Raport w out/verify-43js1pay/report.json

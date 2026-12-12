@@ -1,0 +1,69 @@
+# Model terminarza
+
+W [solver.py](../solver.py) funkcja `solve(data, seconds, on_result)` przyjmuje pojedynczą instancję. `Season` buduje model, `hard_search` sprawdza wykonalność, `Quality` poprawia wynik, a [check.py](../check.py) odtwarza terminarz i liczy naruszenia niezależnie od zmiennych CP-SAT.
+
+## Od grafu do równań
+
+Przy parzystym N mamy graf pełny K_N. Każda kolejka jest skojarzeniem doskonałym, a rozkład krawędzi na kolejki nazywa się 1-faktoryzacją. Ustalony mecz TV nadaje kolor konkretnej krawędzi. Wybór gospodarza dodatkowo nadaje jej kierunek.
+
+Używamy zmiennych binarnych. Niech `Y(i,j,t)` oznacza mecz w pierwszej rundzie, a `H(i,t)` rolę gospodarza. W poniższych wzorach para jest nieuporządkowana.
+
+- Dla każdej pary granej w pierwszej rundzie obowiązuje $\sum_t Y(i,j,t)=1$.
+- Dla każdego klubu w kolejce bez pauzy obowiązuje $\sum_{j\ne i}Y(i,j,t)=1$.
+- Jeśli $Y(i,j,t)=1$, to $H(i,t)+H(j,t)=1$.
+- Dla pary bezpieczeństwa wymagamy $H(i,t)+H(j,t)\leq 1$. Dla grupy ograniczamy sumę ról przez `max_home`.
+- W każdym oknie czterech kolejek przy limicie trzech spotkań wykluczamy cztery mecze u siebie i cztery wyjazdy. Dla K18 zmieniamy szerokość okna.
+- Przy nieparzystym N i `allow_byes=true` do równania dla klubu dochodzi pauza. W każdej kolejce pauzuje dokładnie jeden klub, każdy raz na rundę. Pauza nie jest wyjazdem.
+
+Dla 16 drużyn mamy 120 par i 15 kolejek. Daje to 1800 zmiennych dla terminów i 240 zmiennych dom–wyjazd, oprócz zmiennych aktywujących reguły i liczących jakość. Wiosna używa tych samych par i przeciwnych ról. Zakaz jednoczesnego grania u siebie dotyczy całego sezonu, więc w wariancie lustrzanym każda para bezpieczeństwa w parzystej lidze musi mieć przeciwne role.
+
+Serię sprawdzamy przez wszystkie okna długości max_streak + 1, łącznie ze stykiem rund. W K16 przy dwóch rundach odległość jesiennych terminów o różnicy d wynosi min(d, R−d), gdzie R to liczba kolejek jednej rundy. Muszą być rozdzielone również rewanże. W trybie z pauzami długość rundy wynosi N. Pauza przerywa serię i nie tworzy przerwy.
+
+## Wyjaśnienie sprzeczności
+
+Każdy usuwalny wpis danych ma jeden literał aktywacyjny na ID. Testujemy wykonalność z wszystkimi ID. Tylko wynik INFEASIBLE pełnego modelu uprawnia do zgłoszenia sprzeczności. UNKNOWN pozostaje UNKNOWN. Po dowodzie ponownie sprawdzamy podzbiór zwrócony przez CP-SAT i próbujemy usuwać kolejne ID. Format ligi, lustro i limit serii zawsze pozostają aktywne. K19 wymaga podzbioru właściwego. K20 wymaga, żeby po usunięciu dowolnego jednego ID ze wskazanego konfliktu istniał terminarz. Jeśli zabraknie czasu na redukcję, pozostaje ostatni udowodniony konflikt, potencjalnie większy niż nieredukowalny.
+
+## Jakość
+
+Warunki K5–K8 i L5 są włączane przez scored. Najpierw zapisujemy sprawdzony terminarz. Późniejsze próby poprawy nigdy nie zmieniają statusu na sprzeczność.
+
+W parzystej lidze tylko dwie drużyny mogą grać idealnie naprzemiennie. Dwa zespoły z takim samym ciągiem ról nie mogłyby się spotkać. Stąd jedna runda ma co najmniej N−2 przerwy. Jeżeli jesienią dany zespół ma b przerw, pełny sezon lustrzany ma dla niego 2b + (b mod 2) przerw. Wynika to z nieparzystej długości jesieni i zamiany gospodarzy na wiosnę. Każdy z co najmniej N−2 zespołów z przerwą wnosi więc co najmniej trzy. Osiągnięcie 6 lub 18 dla ośmiu drużyn oraz 14 lub 42 dla szesnastu dowodzi optimum liczby przerw. Narzucone warunki mogą podnieść minimum.
+
+Najpierw próbujemy osiągnąć wszystkie oceniane cele. Dla dużych lig solver może najpierw spróbować wzorca z przerwami co drugą kolejkę. Potem zwalnia to ograniczenie. Następnie testujemy parzyste pułapy liczby przerw. Na styku dwóch kolejek liczba sekwencji dom–dom równa się liczbie wyjazd–wyjazd. Dzięki temu dla 16 zespołów w jednej rundzie sprawdzamy 14, 16, 18 i kolejne parzyste wartości. Dla każdego klubu rozróżniamy brak przerw i nadwyżkę ponad pierwszą przerwę. Przy pułapie 16 łączna nadwyżka względem 14 nie może przekroczyć dwóch. To dodatkowe ograniczenie bardzo skraca przeszukiwanie. Wynik negatywny próby osiągnięcia pułapu nigdy nie służy do stwierdzenia, że terminarz nie istnieje.
+
+W końcowym etapie minimalizujemy nadwyżkę przerw oraz kary za niespełnione warunki K6, K7 i K8. Ich wagi to 5, 10 i 5, w lustrze pomnożone przez trzy. To przybliżenie przy kilku różnych celach, bo prywatne punkty odniesienia jury są nieznane. CP-SAT sprawdza rozwiązania w limicie czasu, bez gwarancji globalnego optimum każdej instancji.
+
+## Dlaczego nie każda porażka jest dowodem
+
+Rozważmy jeden sezon i narzucony budżet 14 przerw. Jeżeli CP-SAT wykaże, że nie da się dotrzymać budżetu, wciąż może istnieć rozwiązanie z 16 przerwami. Podobnie brak wyniku przy jednym wzorcu dom–wyjazd nie wyklucza innych wzorców. Dlatego wyszukiwanie jakości odbywa się po sprawdzeniu pełnego modelu twardego. Statusu niewykonalności z próby optymalizacji nie przekazujemy jako decyzji o całej lidze.
+
+| Status | Znaczenie w programie |
+|---|---|
+| `FEASIBLE` | Kontrola `validate` zaakceptowała wszystkie mecze. Jakość może być dalej poprawiana. |
+| `INFEASIBLE_PROVEN` | CP-SAT wykazał sprzeczność warunków twardych. `conflict` zawiera ostatni potwierdzony zbiór identyfikatorów. |
+| `INVALID_INPUT` | Przy nieparzystym N zabrakło zgody na pauzy. |
+| `UNKNOWN` | Brak rozstrzygnięcia lub nieobsługiwany tryb zmiany w trakcie sezonu. |
+
+## Budżet czasu i uwagi implementacyjne
+
+CLI na początku zapisuje `UNKNOWN`. Kolejne wyniki zapisuje do pliku tymczasowego w tym samym katalogu i podmienia go przez `os.replace`. Wyszukiwanie z założeniami działa jednowątkowo. Ostatnia próba poprawy może użyć dwóch wątków. Panel ma budżet 2 lub 5 s i osobne 1,5 s na poszukiwanie korekty. Ta różnica może wpływać na liczbę przerw w panelu względem CLI.
+
+W [server.py](../server.py) funkcja `suggest_pick` na próbę pomija jeden wybór TV z konfliktu. Z kolejnego pełnego terminarza odczytuje propozycję dla tej samej pary. Sprawdza ją po przywróceniu zmodyfikowanego wpisu. Spośród znalezionych opcji preferuje zachowanie gospodarza, a następnie mniejsze przesunięcie terminu.
+
+[Dalsza lektura](Literatura.md) · [Dowody i testy](TESTY.md) · [Powrót](../README.md)
+
+## Etap 2
+
+W K3 program najpierw próbuje przypisać kluby do pozycji w terminarzu kołowym. W kolejce t spotykają się pozycje t+d i t−d modulo długość rundy. Przy parzystej liczbie drużyn pozycja t gra z klubem nieruchomym. W K4 pozycja t pauzuje w obu rundach. Reguły TV i stadionów ograniczają dopuszczalne przypisania. Każdy znaleziony terminarz sprawdza jeszcze `check.py`.
+
+Jeśli w K3 trzeba zastosować pełny model, pierwsza próba ogranicza liczbę przerw osobno dla każdego klubu. Kod sprowadza ustalone role z wiosny do jesieni, odwracając gospodarzy. Następnie dla każdej ustalonej roli oblicza parzystość sumy indeksu kolejki i wskaźnika gry u siebie. Przy idealnej naprzemienności ta wartość jest stała. Każda zmiana między kolejnymi obserwacjami wymusza co najmniej jedną przerwę. Próby jakości dopuszczają co najmniej tyle przerw dla tego klubu. Po niepowodzeniu program wraca do pełnego problemu bez dodatkowych limitów.
+
+W dłuższej próbie `bounded_start` zaczyna od limitu jednej przerwy na klub. Jeżeli po uwzględnieniu stałych ról część klubów ma wymuszone przerwy, a część nie, program przy dostatecznym zapasie czasu sprawdza pośredni wariant. Klubom bez wymuszonych przerw pozostawia limit jednej, pozostałym pozwala na dwie. Każdy z tych limitów podnosi w razie potrzeby do indywidualnej dolnej granicy. Następnie próbuje dwóch dla wszystkich, a jeśli próba skończy się przed czasem, dopuszcza trzy. Przy krótkim budżecie pomija pierwszą, najbardziej restrykcyjną próbę. Każdy model korzysta z jednego wątku i stałego ziarna. Granice czasu mogą zmieniać to, która próba zdąży znaleźć rozwiązanie.
+
+W K23 program najpierw odwraca tylko pary, którym dotychczasowy gospodarz jest zabroniony lub przeciwnik musi zagrać w domu. Każda taka para i tak wymaga zmiany. Jeśli walidacja całego sezonu się uda, naprawa osiąga minimum zmian.
+
+Gdy zmiany TV dotyczą dwóch lub trzech kolejek, program próbuje włączyć dodatkową kolejkę, by skrócić cykl przenoszonych spotkań. Mecze tworzą graf, a każdy termin jest kolorem krawędzi. W lidze nieparzystej pauza jest krawędzią do dodatkowego wierzchołka i ma koszt zero. Przegląd odrzuca m.in. zabronione terminy, mecze dwóch obowiązkowych gospodarzy i pauzy klubów zobowiązanych do gry u siebie. Odstęp od nieruchomego spotkania wyklucza terminy już na początku. Odstęp między dwoma przenoszonymi spotkaniami jest sprawdzany po przypisaniu terminów. Ograniczony przegląd wybiera najpierw mecze z najmniejszą liczbą dopuszczalnych terminów. Przegląd porządkuje znalezione przydziały według liczby przeniesionych par. To dolna granica kosztu dla danego przydziału. Pomijamy układy, które samymi przenosinami osiągają lub przekraczają koszt najlepszego zapisanego rozwiązania.
+
+Przed budową pełnego modelu funkcja `orient_plan` rozwiązuje mniejszy problem. Przy ustalonych terminach dla każdej pary wystarczy jedna zmienna logiczna opisująca zachowanie gospodarza. Rola drugiego klubu jest jej negacją. Pauza przerywa serię. Model uwzględnia rozegrane mecze, ustalenia TV, stadiony, bezpieczeństwo i długość serii. Minimalizuje tylko odwrócenia gospodarza w parach bez zmiany daty. Koszt przeniesionych spotkań jest już znany i każdą taką parę liczymy raz. Przed zapisem `check.py` sprawdza cały sezon, również ograniczenia dat i odstępów. Odrzucenie planu terminów nie jest dowodem sprzeczności. Pełny model nadal może znaleźć rozwiązanie z innym przydziałem spotkań.
+
+W dużej lidze program może też odblokować po jednej dodatkowej kolejce albo spotkania klubów z nowych transmisji we wszystkich przyszłych kolejkach. Ostatnie wyszukiwanie obejmuje całą pozostałą część sezonu. Gdy istnieje sprawdzony wynik, solver szuka wyłącznie lepszego. Dowód niewykonalności w takiej próbie potwierdza optymalność dotychczasowego wyniku. Sprzeczność całej ligi można zgłosić tylko po sprawdzeniu pełnego modelu bez limitu kosztu. Limity czasu i wielowątkowa optymalizacja mogą powodować różnice wyników między uruchomieniami.

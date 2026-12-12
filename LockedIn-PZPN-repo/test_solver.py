@@ -1,0 +1,349 @@
+"""Testy na podstawie karty zadania oraz własnych przypadków brzegowych.
+
+Uruchomienie z katalogu projektu: python -m unittest -v
+"""
+import unittest
+from time import monotonic
+
+from check import validate
+from solver import Quality, Season, repair_hosts, repair_options, round_trade, solve, trade_limits
+
+
+def case(**kwargs):
+    data = dict(schema_version="1.0", teams=list("ABCDEFGH"), legs=1,
+                security_pairs=[], tv_picks=[], scored=[])
+    data.update(kwargs)
+    return data
+
+
+def tv(key, r, a, b, home=None):
+    pick = dict(id=key, round=r, teams=[a, b])
+    if home is not None:
+        pick["home"] = home
+    return pick
+
+
+class SolverTests(unittest.TestCase):
+    def feasible(self, data, seconds=2.0):
+        result = solve(data, seconds=seconds)
+        self.assertEqual(result["status"], "FEASIBLE", result)
+        matches = result["matches"]
+        stats = validate(data, matches)
+        if "breaks" in result.get("penalties", {}):
+            self.assertEqual(stats["breaks"], result["penalties"]["breaks"])
+        n = len(data["teams"])
+        self.assertEqual(len(matches), data["legs"] * n * (n - 1) // 2)
+        return matches
+
+    def test_repair_generator_checks_original_and_repaired_schedules(self):
+        from stress import mixed_instance, check_schedule
+
+        data, witness = mixed_instance("K23", 94)
+        check_schedule(data, witness)
+        # Przeniesienie nowego wyboru do starych narusza historię transmisji.
+        data["tv_picks"].extend(data.pop("new_tv_picks"))
+        with self.assertRaises(ValueError):
+            check_schedule(data, witness)
+
+    def test_repair_keeps_prefix_and_changes_only_required_host(self):
+        data = case(teams=list("ABCD"))
+        previous = self.feasible(data)
+        last = previous[-1]
+        data.update(mode="in_season", scored=["K23"], played_rounds=1,
+                    previous_schedule=previous,
+                    new_tv_picks=[tv("new", 3, last["away"], last["home"], last["away"])])
+        repaired = self.feasible(data)
+        self.assertEqual(sum(game not in previous for game in repaired), 1)
+        self.assertTrue(all(g in repaired for g in previous if g["round"] == 1))
+
+    def test_trade_counts_matches_and_ignores_byes(self):
+        games = {1: [("A", "B")], 2: [("A", "C")], 3: [("B", "C")]}
+        picks = [tv("move", 2, "A", "B")]
+        for teams, expected in (("ABC", 2), ("ABCD", 4)):
+            with self.subTest(teams=teams):
+                if len(teams) == 4:
+                    games = {1: [("A", "B"), ("C", "D")], 2: [("A", "C"), ("B", "D")],
+                             3: [("B", "C"), ("A", "D")]}
+                cost, plan = round_trade(games, picks, [1, 2, 3], teams, monotonic()+1)
+                self.assertEqual(cost, expected)
+                self.assertIn(("A", "B", 2), plan)
+                for number in games:
+                    clubs = [team for a, b, t in plan if t == number for team in (a, b)
+                             if team is not None]
+                    self.assertCountEqual(clubs, teams)
+
+        # Dwie transmisje w trzech terminach. Czwarta kolejka pozwala
+        # przenieść tylko osiem par, w tym przynajmniej jedną z czwartej.
+        from verify_fresh import circle
+        data = case(played_rounds=0, previous_schedule=circle(list("ABCDEFGH"), 1),
+                    tv_picks=[tv("a", 2, "D", "E"), tv("b", 3, "E", "F")])
+        _, plans = repair_options(data, {1, 2, 3}, [4], monotonic() + 1)
+        self.assertEqual(len(plans), 1)
+        cost, extra, plan = plans[0]
+        self.assertEqual(cost, 8)
+        self.assertEqual(extra, 4)
+        dates = {frozenset((a, b)): t for a, b, t in plan}
+        self.assertEqual(dates[frozenset("DE")], 2)
+        self.assertEqual(dates[frozenset("EF")], 3)
+        moved = [g for g in data["previous_schedule"] if g["round"] <= 4
+                 and dates[frozenset((g["home"], g["away"]))] != g["round"]]
+        self.assertEqual(len(moved), 8)
+        self.assertTrue(any(g["round"] == 4 for g in moved))
+        for t in range(1, 5):
+            self.assertCountEqual([c for a, b, r in plan if r == t for c in (a, b)], data["teams"])
+
+    def test_trade_filters_mandatory_bye_and_fixed_partner(self):
+        pair = frozenset("AB")
+        fixed = frozenset("CD")
+        data = case(home_required=[dict(team="A", rounds=[2]), dict(team="B", rounds=[2])],
+                    forbidden_match=[dict(teams=["A", "B"], rounds=[3])],
+                    separated_matches=[dict(matches=[list(fixed), list(pair)], min_gap=3)])
+        forbidden, gaps = trade_limits(data, {pair: 1, fixed: 7}, [1, 2, 5])
+        self.assertEqual(forbidden[pair], {2, 3, 5})
+        self.assertEqual(forbidden[frozenset(("A", None))], {2})
+        self.assertEqual(gaps, [])
+
+    def test_trade_gap_with_both_matches_moving(self):
+        games = {1: [("A", "B")], 2: [("A", "C")], 3: [("B", "C")]}
+        picks = [tv("move", 2, "A", "B")]
+        previous = {frozenset(pair): t for t, pairs in games.items() for pair in pairs}
+        data = case(separated_matches=[dict(matches=[list("AC"), list("BC")], min_gap=2)])
+        limits = trade_limits(data, previous, [1, 2, 3])
+        cost, plan = round_trade(games, picks, [1, 2, 3], "ABC", monotonic()+1, limits)
+        self.assertEqual(cost, 2)
+        self.assertIn(("A", "C", 1), plan)
+        data["separated_matches"][0]["matches"] = [list("AB"), list("BC")]
+        limits = trade_limits(data, previous, [1, 2, 3])
+        _, plan = round_trade(games, picks, [1, 2, 3], "ABC", monotonic()+1, limits)
+        self.assertIsNone(plan)
+
+    def test_closure_and_tv_force_only_one_change(self):
+        data = case(teams=list("ABCD"))
+        previous = self.feasible(data)
+        game = previous[-1]
+        data.update(mode="in_season", scored=["K23"], played_rounds=1,
+                    previous_schedule=previous,
+                    home_forbidden=[dict(id="closed", team=game["home"], rounds=[3])],
+                    new_tv_picks=[tv("new", 3, game["home"], game["away"], game["away"])])
+        answer = repair_hosts(data)
+        self.assertIsNotNone(answer)
+        self.assertEqual(sum(g not in previous for g in answer["matches"]), 1)
+        self.assertEqual(answer, solve(data))
+
+    def test_new_tv_cannot_reverse_played_match(self):
+        data = case()
+        previous = self.feasible(data)
+        first = previous[0]
+        data.update(mode="in_season", scored=["K23"], played_rounds=1,
+                    previous_schedule=previous,
+                    new_tv_picks=[tv("new", 1, first["away"], first["home"], first["away"])])
+        self.impossible(data)
+
+    def test_large_league_break_bound(self):
+        data = case(teams=[str(i) for i in range(16)], scored=["K3"])
+        games = self.feasible(data, seconds=18)
+        self.assertEqual(validate(data, games)["breaks"], 14)
+
+    def test_mirrored_rotation_respects_tv_and_reaches_lower_bound(self):
+        from stress import instance
+
+        data, _ = instance("K3", 45)
+        games = self.feasible(data, seconds=5)
+        self.assertEqual(validate(data, games)["breaks"], 66)
+
+    def test_failed_rotation_falls_back_to_full_model(self):
+        from unittest.mock import patch
+
+        data = case(teams=[str(i) for i in range(16)], scored=["K3"])
+        with patch("solver.rotation", return_value=None) as rotation:
+            self.feasible(data, seconds=5)
+            self.assertTrue(rotation.called)
+
+    def test_odd_rotation_preserves_byes_under_mirroring(self):
+        from stress import mixed_instance
+
+        data, _ = mixed_instance("K4", 151)
+        data["max_streak"] = 2
+        games = self.feasible(data, seconds=3)
+        for t in range(1, 26):
+            participants = {g[key] for g in games if g["round"] == t for key in ("home", "away")}
+            bye, = set(data["teams"]) - participants
+            self.assertFalse(any(g["round"] == t + 25 and bye in (g["home"], g["away"])
+                                 for g in games))
+
+    def test_forced_breaks_map_mirror_and_tv_guest(self):
+        data = case(legs=2, tv_picks=[tv("tv", 1, "A", "B", "A")],
+                    home_forbidden=[dict(id="f", team="A", rounds=[9])],
+                    home_required=[dict(id="h", team="B", rounds=[9])])
+        # Wiosenna kolejka 9 odwraca role w kolejce 2. A ma DD, B ma WW.
+        quality = Quality(Season(data), self.fail)
+        self.assertEqual(quality.forced_breaks(), [1, 1, 0, 0, 0, 0, 0, 0])
+
+    def test_break_lower_bound_never_excludes_witness(self):
+        from stress import mixed_instance, split_instance
+
+        for generator in (mixed_instance, split_instance):
+            for seed in range(42, 48):
+                with self.subTest(seed=seed, generator=generator.__name__):
+                    data, witness = generator("K3", seed)
+                    quality = Quality(Season(data), self.fail)
+                    bound = quality.minimum + quality.minimum_slack()
+                    self.assertLessEqual(bound, validate(data, witness)["breaks"])
+                    self.assertEqual(bound % 2, 0)
+
+    def test_bounded_start_allows_mandatory_breaks(self):
+        # Cztery przerwy wymagane przez cztery grupy po dwa mecze w domu.
+        data = case(teams=[str(i) for i in range(16)], scored=["K3"],
+                    home_required=[dict(id="h", team="0", rounds=[1, 2, 4, 5, 7, 8, 10, 11])])
+        quality = Quality(Season(data), self.fail)
+        self.assertEqual(quality.forced_breaks()[0], 4)
+        self.feasible(data, seconds=4)
+
+    def impossible(self, data):
+        result = solve(data, seconds=2.0)
+        self.assertEqual(result["status"], "INFEASIBLE_PROVEN", result)
+        return result
+
+    def test_example_from_rules(self):
+        data = case(
+            teams="Legia Polonia Wisla Lech Rakow Jagiellonia Pogon Gornik".split(),
+            tv_picks=[tv("TV1", 3, "Legia", "Wisla"), tv("TV2", 5, "Lech", "Rakow", "Lech")],
+            security_pairs=[dict(id="B1", teams=["Legia", "Polonia"])],
+        )
+        matches = self.feasible(data)
+        self.assertTrue(any(m["round"] == 5 and m["home"] == "Lech" and
+                            m["away"] == "Rakow" for m in matches))
+
+    def test_qualification_four_fixed_home_games(self):
+        picks = [tv(str(i), i, t, "A", "A") for i, t in enumerate("BCDE", 1)]
+        self.impossible(case(tv_picks=picks))
+        self.feasible(case(tv_picks=picks[:-1]))
+
+    def test_tv_unsat_core(self):
+        # Pierwsza kolejka pozostawia tylko G i H. Ich mecz jest już w piątej.
+        picks = [tv("01", 1, "A", "B"), tv("02", 1, "C", "D"),
+                 tv("03", 1, "E", "F"), tv("04", 5, "G", "H")]
+        self.impossible(case(tv_picks=picks))
+        data = case(tv_picks=picks, security_pairs=[dict(id="B1", teams=["A", "C"])],
+                    scored=["K19", "K20"])
+        result = self.impossible(data)
+        # W tym przypadku istnieje tylko jeden rdzeń. Dopuszczamy kody H1–H6.
+        core = set(result["conflict"]) - {f"H{i}" for i in range(1, 7)}
+        self.assertEqual(core, {pick["id"] for pick in picks})
+        for key in sorted(core):
+            with self.subTest(removed=key):
+                self.feasible(case(tv_picks=[p for p in picks if p["id"] != key]))
+
+    def test_security_pair_away_twice(self):
+        # Obie strony pary mogą być gośćmi tylko przy jednej rundzie.
+        data = case(tv_picks=[tv("T1", 3, "A", "C", "C"), tv("T2", 3, "B", "D", "D")],
+                    security_pairs=[dict(id="B", teams=["A", "B"])])
+        self.feasible(data)
+        self.impossible(dict(data, legs=2))
+
+    def test_two_security_pairs_sharing_team(self):
+        data = case(legs=2, security_pairs=[dict(id="W", teams=["A", "B"]),
+                                            dict(id="K", teams=["B", "C"])])
+        self.impossible(data)
+
+    def test_mirror_preserves_order_and_swaps_venues(self):
+        data = case(legs=2, tv_picks=[tv("T", 10, "A", "B", "B")])
+        fixtures = {(m["round"], m["home"], m["away"]) for m in self.feasible(data)}
+        self.assertIn((3, "A", "B"), fixtures)
+        for r, h, a in fixtures:
+            if r <= 7:
+                self.assertIn((r + 7, a, h), fixtures)
+
+    def test_streak_across_legs(self):
+        # Jesienią 6, 7 oraz wiosną 8, 9 to jedna seria czterech spotkań.
+        self.impossible(case(legs=2, home_required=[dict(id="R", team="A", rounds=[6, 7, 8, 9])]))
+
+    def test_mirror_home_forbidden_and_match_ban(self):
+        data = case(legs=2, tv_picks=[tv("T", 2, "A", "B")],
+                    home_forbidden=[dict(id="Z", team="A", rounds=[2, 4])],
+                    home_required=[dict(id="N", team="A", rounds=[9])])
+        self.feasible(data)
+        self.impossible(dict(data, forbidden_match=[dict(id="M", teams=["B", "A"], rounds=[9])]))
+        self.impossible(dict(data, home_required=[dict(id="N", team="A", rounds=[2])]))
+
+    def test_separation_all_occurrences(self):
+        # Odległość między 1 i 7 wynosi 6, ale rewanż z 1 wypada w 8.
+        gap = dict(id="R", matches=[["B", "A"], ["C", "D"]], min_gap=2)
+        data = case(legs=2, tv_picks=[tv("T1", 1, "A", "B"), tv("T2", 7, "D", "C")],
+                    separated_matches=[gap])
+        self.impossible(data)
+        self.feasible(dict(data, legs=1))
+        # Odległość równa min_gap jest dozwolona.
+        self.feasible(dict(data, tv_picks=[tv("T1", 1, "A", "B"), tv("T2", 6, "C", "D")]))
+
+    def test_security_group_mirror(self):
+        group = dict(id="G", teams=list("ABC"), max_home=1)
+        self.impossible(case(legs=2, security_groups=[group]))
+        self.feasible(case(legs=2, security_groups=[dict(group, max_home=2)]))
+
+    def test_max_streak_is_fixed_in_core(self):
+        data = case(max_streak=2, scored=["K18", "K19", "K20"],
+                    home_required=[dict(id="N1", team="A", rounds=[2, 3, 4]),
+                                   dict(id="N2", team="B", rounds=[1])])
+        result = self.impossible(data)
+        self.assertIn("N1", result["conflict"])
+        self.assertNotIn("N2", result["conflict"])
+        self.feasible(dict(data, max_streak=3, scored=[]))
+
+    def test_soft_rules_do_not_change_feasibility(self):
+        # Trzy mecze u siebie wymuszają naruszenie K6, K7 i K8 przy legalnej serii.
+        data = case(scored=["K5", "K6", "K7", "K8"], max_breaks_per_team=1,
+                    home_required=[dict(id="N", team="A", rounds=[1, 2, 3])])
+        stats = validate(data, self.feasible(data))
+        for code in ("K6", "K7", "K8"):
+            self.assertFalse(stats[code])
+
+    def test_odd_without_byes(self):
+        result = solve(case(teams=list("ABCDEFG")), seconds=2.0)
+        self.assertEqual(result["status"], "INVALID_INPUT")
+        self.assertTrue(result["reason"])
+
+    def test_bye_interrupts_streak_and_breaks(self):
+        # A ma dwa mecze domowe, pauzę i znowu dwa mecze domowe.
+        games = ["AC DB", "AB ED", "BE CD", "AE BC", "AD EC"]
+        picks = [tv(f"T{r}{a}", r, a, b, a) for r, row in enumerate(games, 1)
+                 for a, b in row.split()]
+        data = case(teams=list("ABCDE"), allow_byes=True, max_streak=2, tv_picks=picks)
+        stats = validate(data, self.feasible(data))
+        self.assertEqual(stats["breaks"], 7)
+
+    def test_16_teams_multiple_cities(self):
+        teams = ["01", "1", "ŁKS", "Pogoń"] + [f"Klub {i}" for i in range(12)]
+        data = case(teams=teams, scored=["L4"],
+                    security_pairs=[dict(id=str(i), teams=teams[i:i+2]) for i in (0, 2, 4)],
+                    security_groups=[dict(id="G", teams=teams[6:9], max_home=2)])
+        for legs in (1, 2):
+            with self.subTest(legs=legs):
+                self.feasible(dict(data, legs=legs), seconds=6.0)
+
+
+    def test_known_lower_bounds(self):
+        # W tych przykładach dolne ograniczenia da się osiągnąć.
+        from pathlib import Path
+        import json
+        for name, count in (("quality", 6), ("mirror", 18), ("league16", 42)):
+            with self.subTest(name=name):
+                data = json.loads((Path(__file__).parent / "examples" / (name+".json")).read_text(encoding="utf8"))
+                stats = validate(data, self.feasible(data, seconds=8))
+                self.assertEqual(stats["breaks"], count)
+                if name == "quality":
+                    self.assertTrue(all(stats[k] for k in ("K6", "K7", "K8")))
+
+    def test_timeout_is_unknown(self):
+        self.assertEqual(solve(case(), seconds=0)["status"], "UNKNOWN")
+
+    def test_non_tv_conflict_core(self):
+        data = case(legs=2, scored=["K19", "K20"],
+                    tv_picks=[tv("T", 10, "A", "B", "B")],
+                    home_forbidden=[dict(id="F", team="A", rounds=[3])],
+                    home_required=[dict(id="N", team="G", rounds=[1])])
+        self.assertEqual(set(self.impossible(data)["conflict"]), {"T", "F"})
+
+
+if __name__ == "__main__":
+    unittest.main()

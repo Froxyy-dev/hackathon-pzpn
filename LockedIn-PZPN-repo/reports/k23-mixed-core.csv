@@ -1,0 +1,9 @@
+generator,seed,first_before,time_before,final_before,first_after,time_after,final_after
+mixed,8600,17,0.365,15,15,0.364,15
+mixed,8601,15,0.361,15,15,0.341,15
+mixed,8602,20,0.352,18,18,0.421,18
+mixed,8603,24,0.285,18,21,0.355,18
+mixed,8604,19,0.35,19,19,0.376,19
+mixed,8605,18,0.406,15,16,0.415,15
+mixed,8606,17,0.37,16,16,0.442,16
+mixed,8607,23,0.407,21,21,0.461,21

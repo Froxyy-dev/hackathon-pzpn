@@ -1,0 +1,785 @@
+{
+  "team": "LockedIn",
+  "flag": true,
+  "flag_at": "2026-12-11T19:13:30+00:00",
+  "flag_ts": 1797016410.326295,
+  "base_tests": {
+    "base_p01": true,
+    "base_p02": true,
+    "base_p03": true,
+    "base_p04": true,
+    "base_p05": true
+  },
+  "tests": {
+    "K13_p01": {
+      "kind": "K13",
+      "attempts": 1,
+      "passed": true,
+      "first_pass": "2026-12-11T19:15:01+00:00",
+      "best_scores": {
+        "K13": 1.0
+      }
+    },
+    "K13_p02": {
+      "kind": "K13",
+      "attempts": 1,
+      "passed": true,
+      "first_pass": "2026-12-11T19:14:57+00:00",
+      "best_scores": {
+        "K13": 1.0
+      }
+    },
+    "K13_p03": {
+      "kind": "K13",
+      "attempts": 1,
+      "passed": true,
+      "first_pass": "2026-12-11T19:14:57+00:00",
+      "best_scores": {
+        "K13": 1.0
+      }
+    },
+    "K13_p04": {
+      "kind": "K13",
+      "attempts": 1,
+      "passed": true,
+      "first_pass": "2026-12-11T19:15:10+00:00",
+      "best_scores": {
+        "K13": 1.0
+      }
+    },
+    "K14_p01": {
+      "kind": "K14",
+      "attempts": 1,
+      "passed": true,
+      "first_pass": "2026-12-11T19:15:10+00:00",
+      "best_scores": {
+        "K14": 1.0
+      }
+    },
+    "K14_p02": {
+      "kind": "K14",
+      "attempts": 1,
+      "passed": true,
+      "first_pass": "2026-12-11T19:15:06+00:00",
+      "best_scores": {
+        "K14": 1.0
+      }
+    },
+    "K14_p03": {
+      "kind": "K14",
+      "attempts": 1,
+      "passed": true,
+      "first_pass": "2026-12-11T19:15:19+00:00",
+      "best_scores": {
+        "K14": 1.0
+      }
+    },
+    "K14_p04": {
+      "kind": "K14",
+      "attempts": 1,
+      "passed": true,
+      "first_pass": "2026-12-11T19:15:36+00:00",
+      "best_scores": {
+        "K14": 1.0
+      }
+    },
+    "K15_p01": {
+      "kind": "K15",
+      "attempts": 1,
+      "passed": true,
+      "first_pass": "2026-12-11T19:15:14+00:00",
+      "best_scores": {
+        "K15": 1.0
+      }
+    },
+    "K15_p02": {
+      "kind": "K15",
+      "attempts": 1,
+      "passed": true,
+      "first_pass": "2026-12-11T19:15:19+00:00",
+      "best_scores": {
+        "K15": 1.0
+      }
+    },
+    "K15_p03": {
+      "kind": "K15",
+      "attempts": 1,
+      "passed": true,
+      "first_pass": "2026-12-11T19:15:19+00:00",
+      "best_scores": {
+        "K15": 1.0
+      }
+    },
+    "K15_p04": {
+      "kind": "K15",
+      "attempts": 1,
+      "passed": true,
+      "first_pass": "2026-12-11T19:15:32+00:00",
+      "best_scores": {
+        "K15": 1.0
+      }
+    },
+    "K16_p01": {
+      "kind": "K16",
+      "attempts": 1,
+      "passed": true,
+      "first_pass": "2026-12-11T19:15:47+00:00",
+      "best_scores": {
+        "K16": 1.0
+      }
+    },
+    "K16_p02": {
+      "kind": "K16",
+      "attempts": 1,
+      "passed": true,
+      "first_pass": "2026-12-11T19:15:28+00:00",
+      "best_scores": {
+        "K16": 1.0
+      }
+    },
+    "K16_p03": {
+      "kind": "K16",
+      "attempts": 1,
+      "passed": true,
+      "first_pass": "2026-12-11T19:15:32+00:00",
+      "best_scores": {
+        "K16": 1.0
+      }
+    },
+    "K16_p04": {
+      "kind": "K16",
+      "attempts": 1,
+      "passed": true,
+      "first_pass": "2026-12-11T19:15:36+00:00",
+      "best_scores": {
+        "K16": 1.0
+      }
+    },
+    "K17_p01": {
+      "kind": "K17",
+      "attempts": 1,
+      "passed": true,
+      "first_pass": "2026-12-11T19:15:40+00:00",
+      "best_scores": {
+        "K17": 1.0
+      }
+    },
+    "K17_p02": {
+      "kind": "K17",
+      "attempts": 1,
+      "passed": true,
+      "first_pass": "2026-12-11T19:15:52+00:00",
+      "best_scores": {
+        "K17": 1.0
+      }
+    },
+    "K17_p03": {
+      "kind": "K17",
+      "attempts": 1,
+      "passed": true,
+      "first_pass": "2026-12-11T19:16:12+00:00",
+      "best_scores": {
+        "K17": 1.0
+      }
+    },
+    "K17_p04": {
+      "kind": "K17",
+      "attempts": 1,
+      "passed": true,
+      "first_pass": "2026-12-11T19:15:47+00:00",
+      "best_scores": {
+        "K17": 1.0
+      }
+    },
+    "K18_p01": {
+      "kind": "K18",
+      "attempts": 1,
+      "passed": true,
+      "first_pass": "2026-12-11T19:17:48+00:00",
+      "best_scores": {
+        "K18": 1.0
+      }
+    },
+    "K18_p02": {
+      "kind": "K18",
+      "attempts": 1,
+      "passed": true,
+      "first_pass": "2026-12-11T19:16:03+00:00",
+      "best_scores": {
+        "K18": 1.0
+      }
+    },
+    "K18_p03": {
+      "kind": "K18",
+      "attempts": 1,
+      "passed": true,
+      "first_pass": "2026-12-11T19:16:03+00:00",
+      "best_scores": {
+        "K18": 1.0
+      }
+    },
+    "K18_p04": {
+      "kind": "K18",
+      "attempts": 1,
+      "passed": true,
+      "first_pass": "2026-12-11T19:16:12+00:00",
+      "best_scores": {
+        "K18": 1.0
+      }
+    },
+    "K19_p01": {
+      "kind": "K19",
+      "attempts": 1,
+      "passed": true,
+      "first_pass": "2026-12-11T19:16:16+00:00",
+      "best_scores": {
+        "K19": 1.0
+      }
+    },
+    "K19_p02": {
+      "kind": "K19",
+      "attempts": 1,
+      "passed": true,
+      "first_pass": "2026-12-11T19:16:16+00:00",
+      "best_scores": {
+        "K19": 1.0
+      }
+    },
+    "K19_p03": {
+      "kind": "K19",
+      "attempts": 1,
+      "passed": true,
+      "first_pass": "2026-12-11T19:16:12+00:00",
+      "best_scores": {
+        "K19": 1.0
+      }
+    },
+    "K19_p04": {
+      "kind": "K19",
+      "attempts": 1,
+      "passed": true,
+      "first_pass": "2026-12-11T19:16:19+00:00",
+      "best_scores": {
+        "K19": 1.0
+      }
+    },
+    "K1_p01": {
+      "kind": "K1",
+      "attempts": 1,
+      "passed": true,
+      "first_pass": "2026-12-11T19:13:38+00:00",
+      "best_scores": {
+        "K1": 1.0
+      }
+    },
+    "K1_p02": {
+      "kind": "K1",
+      "attempts": 1,
+      "passed": true,
+      "first_pass": "2026-12-11T19:14:14+00:00",
+      "best_scores": {
+        "K1": 1.0
+      }
+    },
+    "K1_p03": {
+      "kind": "K1",
+      "attempts": 1,
+      "passed": true,
+      "first_pass": "2026-12-11T19:14:08+00:00",
+      "best_scores": {
+        "K1": 1.0
+      }
+    },
+    "K1_p04": {
+      "kind": "K1",
+      "attempts": 1,
+      "passed": true,
+      "first_pass": "2026-12-11T19:14:03+00:00",
+      "best_scores": {
+        "K1": 1.0
+      }
+    },
+    "K20_p01": {
+      "kind": "K20",
+      "attempts": 1,
+      "passed": true,
+      "first_pass": "2026-12-11T19:16:23+00:00",
+      "best_scores": {
+        "K20": 1.0
+      }
+    },
+    "K20_p02": {
+      "kind": "K20",
+      "attempts": 1,
+      "passed": true,
+      "first_pass": "2026-12-11T19:16:33+00:00",
+      "best_scores": {
+        "K20": 1.0
+      }
+    },
+    "K20_p03": {
+      "kind": "K20",
+      "attempts": 1,
+      "passed": true,
+      "first_pass": "2026-12-11T19:16:33+00:00",
+      "best_scores": {
+        "K20": 1.0
+      }
+    },
+    "K20_p04": {
+      "kind": "K20",
+      "attempts": 1,
+      "passed": true,
+      "first_pass": "2026-12-11T19:16:28+00:00",
+      "best_scores": {
+        "K20": 1.0
+      }
+    },
+    "K5_p01": {
+      "kind": "K5",
+      "attempts": 1,
+      "passed": true,
+      "first_pass": "2026-12-11T19:14:03+00:00",
+      "best_scores": {
+        "K5": 1.0
+      }
+    },
+    "K5_p02": {
+      "kind": "K5",
+      "attempts": 1,
+      "passed": true,
+      "first_pass": "2026-12-11T19:14:19+00:00",
+      "best_scores": {
+        "K5": 1.0
+      }
+    },
+    "K5_p03": {
+      "kind": "K5",
+      "attempts": 1,
+      "passed": true,
+      "first_pass": "2026-12-11T19:17:39+00:00",
+      "best_scores": {
+        "K5": 1.0
+      }
+    },
+    "K5_p04": {
+      "kind": "K5",
+      "attempts": 1,
+      "passed": true,
+      "first_pass": "2026-12-11T19:14:31+00:00",
+      "best_scores": {
+        "K5": 1.0
+      }
+    },
+    "K6_p01": {
+      "kind": "K6",
+      "attempts": 1,
+      "passed": true,
+      "first_pass": "2026-12-11T19:14:27+00:00",
+      "best_scores": {
+        "K6": 1.0
+      }
+    },
+    "K6_p02": {
+      "kind": "K6",
+      "attempts": 1,
+      "passed": true,
+      "first_pass": "2026-12-11T19:14:19+00:00",
+      "best_scores": {
+        "K6": 1.0
+      }
+    },
+    "K6_p03": {
+      "kind": "K6",
+      "attempts": 1,
+      "passed": true,
+      "first_pass": "2026-12-11T19:14:23+00:00",
+      "best_scores": {
+        "K6": 1.0
+      }
+    },
+    "K6_p04": {
+      "kind": "K6",
+      "attempts": 1,
+      "passed": true,
+      "first_pass": "2026-12-11T19:14:27+00:00",
+      "best_scores": {
+        "K6": 1.0
+      }
+    },
+    "K7_p01": {
+      "kind": "K7",
+      "attempts": 1,
+      "passed": true,
+      "first_pass": "2026-12-11T19:14:31+00:00",
+      "best_scores": {
+        "K7": 1.0
+      }
+    },
+    "K7_p02": {
+      "kind": "K7",
+      "attempts": 1,
+      "passed": true,
+      "first_pass": "2026-12-11T19:14:40+00:00",
+      "best_scores": {
+        "K7": 1.0
+      }
+    },
+    "K7_p03": {
+      "kind": "K7",
+      "attempts": 1,
+      "passed": true,
+      "first_pass": "2026-12-11T19:14:31+00:00",
+      "best_scores": {
+        "K7": 1.0
+      }
+    },
+    "K7_p04": {
+      "kind": "K7",
+      "attempts": 1,
+      "passed": true,
+      "first_pass": "2026-12-11T19:15:06+00:00",
+      "best_scores": {
+        "K7": 1.0
+      }
+    },
+    "K8_p01": {
+      "kind": "K8",
+      "attempts": 1,
+      "passed": true,
+      "first_pass": "2026-12-11T19:17:39+00:00",
+      "best_scores": {
+        "K8": 1.0
+      }
+    },
+    "K8_p02": {
+      "kind": "K8",
+      "attempts": 1,
+      "passed": true,
+      "first_pass": "2026-12-11T19:14:45+00:00",
+      "best_scores": {
+        "K8": 1.0
+      }
+    },
+    "K8_p03": {
+      "kind": "K8",
+      "attempts": 1,
+      "passed": true,
+      "first_pass": "2026-12-11T19:14:40+00:00",
+      "best_scores": {
+        "K8": 1.0
+      }
+    },
+    "K8_p04": {
+      "kind": "K8",
+      "attempts": 1,
+      "passed": true,
+      "first_pass": "2026-12-11T19:14:45+00:00",
+      "best_scores": {
+        "K8": 1.0
+      }
+    },
+    "L1_p01": {
+      "kind": "L1",
+      "attempts": 1,
+      "passed": true,
+      "first_pass": "2026-12-11T19:16:33+00:00",
+      "best_scores": {
+        "L1": 1.0
+      }
+    },
+    "L1_p02": {
+      "kind": "L1",
+      "attempts": 1,
+      "passed": true,
+      "first_pass": "2026-12-11T19:16:46+00:00",
+      "best_scores": {
+        "L1": 1.0
+      }
+    },
+    "L1_p03": {
+      "kind": "L1",
+      "attempts": 1,
+      "passed": true,
+      "first_pass": "2026-12-11T19:16:39+00:00",
+      "best_scores": {
+        "L1": 1.0
+      }
+    },
+    "L1_p04": {
+      "kind": "L1",
+      "attempts": 1,
+      "passed": true,
+      "first_pass": "2026-12-11T19:16:52+00:00",
+      "best_scores": {
+        "L1": 1.0
+      }
+    },
+    "L2_p01": {
+      "kind": "L2",
+      "attempts": 1,
+      "passed": true,
+      "first_pass": "2026-12-11T19:16:52+00:00",
+      "best_scores": {
+        "L2": 1.0
+      }
+    },
+    "L2_p02": {
+      "kind": "L2",
+      "attempts": 1,
+      "passed": true,
+      "first_pass": "2026-12-11T19:17:48+00:00",
+      "best_scores": {
+        "L2": 1.0
+      }
+    },
+    "L2_p03": {
+      "kind": "L2",
+      "attempts": 1,
+      "passed": true,
+      "first_pass": "2026-12-11T19:17:55+00:00",
+      "best_scores": {
+        "L2": 1.0
+      }
+    },
+    "L2_p04": {
+      "kind": "L2",
+      "attempts": 1,
+      "passed": true,
+      "first_pass": "2026-12-11T19:17:02+00:00",
+      "best_scores": {
+        "L2": 1.0
+      }
+    },
+    "L4_p01": {
+      "kind": "L4",
+      "attempts": 1,
+      "passed": true,
+      "first_pass": "2026-12-11T19:16:57+00:00",
+      "best_scores": {
+        "L4": 1.0
+      }
+    },
+    "L4_p02": {
+      "kind": "L4",
+      "attempts": 1,
+      "passed": true,
+      "first_pass": "2026-12-11T19:17:02+00:00",
+      "best_scores": {
+        "L4": 1.0
+      }
+    },
+    "L4_p03": {
+      "kind": "L4",
+      "attempts": 1,
+      "passed": true,
+      "first_pass": "2026-12-11T19:17:13+00:00",
+      "best_scores": {
+        "L4": 1.0
+      }
+    },
+    "L4_p04": {
+      "kind": "L4",
+      "attempts": 1,
+      "passed": true,
+      "first_pass": "2026-12-11T19:17:06+00:00",
+      "best_scores": {
+        "L4": 1.0
+      }
+    },
+    "L5_p01": {
+      "kind": "L5",
+      "attempts": 1,
+      "passed": true,
+      "first_pass": "2026-12-11T19:17:17+00:00",
+      "best_scores": {
+        "L5": 1.0
+      }
+    },
+    "L5_p02": {
+      "kind": "L5",
+      "attempts": 1,
+      "passed": true,
+      "first_pass": "2026-12-11T19:17:13+00:00",
+      "best_scores": {
+        "L5": 1.0
+      }
+    },
+    "L5_p03": {
+      "kind": "L5",
+      "attempts": 1,
+      "passed": true,
+      "first_pass": "2026-12-11T19:17:21+00:00",
+      "best_scores": {
+        "L5": 1.0
+      }
+    },
+    "L5_p04": {
+      "kind": "L5",
+      "attempts": 1,
+      "passed": true,
+      "first_pass": "2026-12-11T19:17:17+00:00",
+      "best_scores": {
+        "L5": 1.0
+      }
+    },
+    "base_p01": {
+      "kind": "base",
+      "attempts": 1,
+      "passed": true,
+      "first_pass": "2026-12-11T19:12:54+00:00",
+      "best_scores": {}
+    },
+    "base_p02": {
+      "kind": "base",
+      "attempts": 1,
+      "passed": true,
+      "first_pass": "2026-12-11T19:13:02+00:00",
+      "best_scores": {}
+    },
+    "base_p03": {
+      "kind": "base",
+      "attempts": 1,
+      "passed": true,
+      "first_pass": "2026-12-11T19:13:11+00:00",
+      "best_scores": {}
+    },
+    "base_p04": {
+      "kind": "base",
+      "attempts": 1,
+      "passed": true,
+      "first_pass": "2026-12-11T19:13:21+00:00",
+      "best_scores": {}
+    },
+    "base_p05": {
+      "kind": "base",
+      "attempts": 1,
+      "passed": true,
+      "first_pass": "2026-12-11T19:13:30+00:00",
+      "best_scores": {}
+    }
+  },
+  "conditions": {
+    "K1": {
+      "tests": 4,
+      "passed": 4,
+      "fraction": 1.0,
+      "points": 10.0,
+      "max_points": 10
+    },
+    "L1": {
+      "tests": 4,
+      "passed": 4,
+      "fraction": 1.0,
+      "points": 10.0,
+      "max_points": 10
+    },
+    "L2": {
+      "tests": 4,
+      "passed": 4,
+      "fraction": 1.0,
+      "points": 10.0,
+      "max_points": 10
+    },
+    "L4": {
+      "tests": 4,
+      "passed": 4,
+      "fraction": 1.0,
+      "points": 10.0,
+      "max_points": 10
+    },
+    "L5": {
+      "tests": 4,
+      "passed": 4,
+      "fraction": 1.0,
+      "points": 15.0,
+      "max_points": 15
+    },
+    "K5": {
+      "tests": 4,
+      "passed": 4,
+      "fraction": 1.0,
+      "points": 10.0,
+      "max_points": 10
+    },
+    "K6": {
+      "tests": 4,
+      "passed": 4,
+      "fraction": 1.0,
+      "points": 5.0,
+      "max_points": 5
+    },
+    "K7": {
+      "tests": 4,
+      "passed": 4,
+      "fraction": 1.0,
+      "points": 10.0,
+      "max_points": 10
+    },
+    "K8": {
+      "tests": 4,
+      "passed": 4,
+      "fraction": 1.0,
+      "points": 5.0,
+      "max_points": 5
+    },
+    "K13": {
+      "tests": 4,
+      "passed": 4,
+      "fraction": 1.0,
+      "points": 5.0,
+      "max_points": 5
+    },
+    "K14": {
+      "tests": 4,
+      "passed": 4,
+      "fraction": 1.0,
+      "points": 5.0,
+      "max_points": 5
+    },
+    "K15": {
+      "tests": 4,
+      "passed": 4,
+      "fraction": 1.0,
+      "points": 5.0,
+      "max_points": 5
+    },
+    "K16": {
+      "tests": 4,
+      "passed": 4,
+      "fraction": 1.0,
+      "points": 10.0,
+      "max_points": 10
+    },
+    "K17": {
+      "tests": 4,
+      "passed": 4,
+      "fraction": 1.0,
+      "points": 10.0,
+      "max_points": 10
+    },
+    "K18": {
+      "tests": 4,
+      "passed": 4,
+      "fraction": 1.0,
+      "points": 10.0,
+      "max_points": 10
+    },
+    "K19": {
+      "tests": 4,
+      "passed": 4,
+      "fraction": 1.0,
+      "points": 10.0,
+      "max_points": 10
+    },
+    "K20": {
+      "tests": 4,
+      "passed": 4,
+      "fraction": 1.0,
+      "points": 15.0,
+      "max_points": 15
+    }
+  },
+  "points_preview": 155.0,
+  "points_without_flag": 155.0
+}

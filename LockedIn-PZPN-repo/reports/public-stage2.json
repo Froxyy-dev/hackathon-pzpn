@@ -1,0 +1,1438 @@
+{
+  "validator_version": "0.2.0",
+  "tests": {
+    "base_01": {
+      "validator_version": "0.2.0",
+      "verdict": "PASS",
+      "summary": "valid schedule",
+      "expected_status": "FEASIBLE",
+      "reported_status": "FEASIBLE",
+      "false_infeasible": false,
+      "errors": [],
+      "warnings": [],
+      "breaks": 6,
+      "changed_matches": null,
+      "breaks_per_team": {
+        "Legia": 1,
+        "Polonia": 1,
+        "Wisla": 0,
+        "Lech": 1,
+        "Rakow": 1,
+        "Jagiellonia": 1,
+        "Pogon": 1,
+        "Gornik": 0
+      },
+      "conditions": {
+        "K5": {
+          "score": 1.0,
+          "points": 10,
+          "details": [
+            "6 breaks; baseline 18, target 6"
+          ]
+        },
+        "K6": {
+          "score": 1.0,
+          "points": 5,
+          "details": []
+        }
+      }
+    },
+    "base_02": {
+      "validator_version": "0.2.0",
+      "verdict": "PASS",
+      "summary": "valid schedule",
+      "expected_status": "FEASIBLE",
+      "reported_status": "FEASIBLE",
+      "false_infeasible": false,
+      "errors": [],
+      "warnings": [],
+      "breaks": 8,
+      "changed_matches": null,
+      "breaks_per_team": {
+        "Legia": 0,
+        "Polonia": 1,
+        "Wisla": 2,
+        "Lech": 2,
+        "Rakow": 0,
+        "Jagiellonia": 1,
+        "Pogon": 1,
+        "Gornik": 1
+      },
+      "conditions": {
+        "K5": {
+          "score": 1.0,
+          "points": 10,
+          "details": [
+            "8 breaks; baseline 22, target 8"
+          ]
+        },
+        "K7": {
+          "score": 1.0,
+          "points": 10,
+          "details": []
+        }
+      }
+    },
+    "base_03": {
+      "validator_version": "0.2.0",
+      "verdict": "PASS",
+      "summary": "valid schedule",
+      "expected_status": "FEASIBLE",
+      "reported_status": "FEASIBLE",
+      "false_infeasible": false,
+      "errors": [],
+      "warnings": [],
+      "breaks": 16,
+      "changed_matches": null,
+      "breaks_per_team": {
+        "Legia": 3,
+        "Polonia": 3,
+        "Wisla": 2,
+        "Lech": 3,
+        "Rakow": 1,
+        "Jagiellonia": 2,
+        "Pogon": 1,
+        "Gornik": 1
+      },
+      "conditions": {
+        "K8": {
+          "score": 1.0,
+          "points": 5,
+          "details": []
+        }
+      }
+    },
+    "base_04": {
+      "validator_version": "0.2.0",
+      "verdict": "PASS",
+      "summary": "test has no solution and the program proved it",
+      "expected_status": "INFEASIBLE_PROVEN",
+      "reported_status": "INFEASIBLE_PROVEN",
+      "false_infeasible": false,
+      "errors": [],
+      "warnings": [],
+      "breaks": null,
+      "changed_matches": null,
+      "breaks_per_team": null,
+      "conditions": {}
+    },
+    "base_05": {
+      "validator_version": "0.2.0",
+      "verdict": "PASS",
+      "summary": "test has no solution and the program proved it",
+      "expected_status": "INFEASIBLE_PROVEN",
+      "reported_status": "INFEASIBLE_PROVEN",
+      "false_infeasible": false,
+      "errors": [],
+      "warnings": [],
+      "breaks": null,
+      "changed_matches": null,
+      "breaks_per_team": null,
+      "conditions": {}
+    },
+    "K1_01": {
+      "validator_version": "0.2.0",
+      "verdict": "PASS",
+      "summary": "valid schedule",
+      "expected_status": "FEASIBLE",
+      "reported_status": "FEASIBLE",
+      "false_infeasible": false,
+      "errors": [],
+      "warnings": [],
+      "breaks": 44,
+      "changed_matches": null,
+      "breaks_per_team": {
+        "Legia": 4,
+        "Polonia": 4,
+        "Wisla": 7,
+        "Lech": 7,
+        "Rakow": 4,
+        "Jagiellonia": 4,
+        "Pogon": 7,
+        "Gornik": 7
+      },
+      "conditions": {
+        "K1": {
+          "score": 1.0,
+          "points": 10,
+          "details": []
+        }
+      }
+    },
+    "K1_02": {
+      "validator_version": "0.2.0",
+      "verdict": "PASS",
+      "summary": "test has no solution and the program proved it",
+      "expected_status": "INFEASIBLE_PROVEN",
+      "reported_status": "INFEASIBLE_PROVEN",
+      "false_infeasible": false,
+      "errors": [],
+      "warnings": [],
+      "breaks": null,
+      "changed_matches": null,
+      "breaks_per_team": null,
+      "conditions": {
+        "K1": {
+          "score": 1.0,
+          "points": 10,
+          "details": []
+        }
+      }
+    },
+    "K3_01": {
+      "validator_version": "0.2.0",
+      "verdict": "PASS",
+      "summary": "valid schedule",
+      "expected_status": "FEASIBLE",
+      "reported_status": "FEASIBLE",
+      "false_infeasible": false,
+      "errors": [],
+      "warnings": [],
+      "breaks": 18,
+      "changed_matches": null,
+      "breaks_per_team": {
+        "Slask": 2,
+        "Jagiellonia": 1,
+        "Odra": 2,
+        "Lechia": 1,
+        "Radomiak": 1,
+        "Znicz": 2,
+        "Ruch": 1,
+        "Motor": 1,
+        "Piast": 1,
+        "Arka": 1,
+        "Pogon": 0,
+        "Stomil": 2,
+        "Rakow": 1,
+        "Warta": 1,
+        "Wisla": 0,
+        "Resovia": 1
+      },
+      "conditions": {
+        "K3": {
+          "score": 1.0,
+          "points": 15,
+          "details": [
+            "18 breaks; baseline 100, target 26"
+          ]
+        }
+      }
+    },
+    "K3_02": {
+      "validator_version": "0.2.0",
+      "verdict": "PASS",
+      "summary": "valid schedule",
+      "expected_status": "FEASIBLE",
+      "reported_status": "FEASIBLE",
+      "false_infeasible": false,
+      "errors": [],
+      "warnings": [],
+      "breaks": 68,
+      "changed_matches": null,
+      "breaks_per_team": {
+        "Ruch": 3,
+        "Piast": 3,
+        "Termalica": 3,
+        "Stal": 3,
+        "Gornik": 3,
+        "Jagiellonia": 3,
+        "Warta": 3,
+        "Lech": 3,
+        "Polonia": 0,
+        "Korona": 0,
+        "LKS": 3,
+        "Legia": 3,
+        "Radomiak": 3,
+        "Pogon": 4,
+        "Resovia": 3,
+        "Chrobry": 3,
+        "Slask": 3,
+        "Zaglebie": 4,
+        "Cracovia": 3,
+        "Miedz": 3,
+        "Stomil": 3,
+        "Rakow": 3,
+        "Lechia": 3,
+        "Odra": 3
+      },
+      "conditions": {
+        "K3": {
+          "score": 1.0,
+          "points": 15,
+          "details": [
+            "68 breaks; baseline 414, target 166"
+          ]
+        }
+      }
+    },
+    "K4_01": {
+      "validator_version": "0.2.0",
+      "verdict": "PASS",
+      "summary": "valid schedule",
+      "expected_status": "FEASIBLE",
+      "reported_status": "FEASIBLE",
+      "false_infeasible": false,
+      "errors": [],
+      "warnings": [],
+      "breaks": 27,
+      "changed_matches": null,
+      "breaks_per_team": {
+        "Widzew": 3,
+        "Motor": 4,
+        "Slask": 1,
+        "Resovia": 4,
+        "Polonia": 3,
+        "Znicz": 2,
+        "Legia": 3,
+        "Lech": 3,
+        "Stomil": 4
+      },
+      "conditions": {
+        "K4": {
+          "score": 1.0,
+          "points": 10,
+          "details": []
+        }
+      }
+    },
+    "K4_02": {
+      "validator_version": "0.2.0",
+      "verdict": "PASS",
+      "summary": "valid schedule",
+      "expected_status": "FEASIBLE",
+      "reported_status": "FEASIBLE",
+      "false_infeasible": false,
+      "errors": [],
+      "warnings": [],
+      "breaks": 500,
+      "changed_matches": null,
+      "breaks_per_team": {
+        "Arka": 20,
+        "Odra": 18,
+        "Radomiak": 22,
+        "Stomil": 22,
+        "Chrobry": 18,
+        "Lechia": 22,
+        "Stal": 16,
+        "Termalica": 18,
+        "Rakow": 18,
+        "Znicz": 23,
+        "Gornik": 18,
+        "Widzew": 15,
+        "Slask": 16,
+        "Miedz": 28,
+        "Warta": 24,
+        "Puszcza": 12,
+        "Lech": 23,
+        "Piast": 20,
+        "Legia": 19,
+        "Jagiellonia": 17,
+        "Polonia": 20,
+        "Cracovia": 23,
+        "Motor": 22,
+        "Ruch": 22,
+        "Korona": 24
+      },
+      "conditions": {
+        "K4": {
+          "score": 1.0,
+          "points": 10,
+          "details": []
+        }
+      }
+    },
+    "K5_01": {
+      "validator_version": "0.2.0",
+      "verdict": "PASS",
+      "summary": "valid schedule",
+      "expected_status": "FEASIBLE",
+      "reported_status": "FEASIBLE",
+      "false_infeasible": false,
+      "errors": [],
+      "warnings": [],
+      "breaks": 6,
+      "changed_matches": null,
+      "breaks_per_team": {
+        "Legia": 1,
+        "Polonia": 1,
+        "Wisla": 1,
+        "Lech": 1,
+        "Rakow": 0,
+        "Jagiellonia": 1,
+        "Pogon": 1,
+        "Gornik": 0
+      },
+      "conditions": {
+        "K5": {
+          "score": 1.0,
+          "points": 10,
+          "details": [
+            "6 breaks; baseline 20, target 6"
+          ]
+        }
+      }
+    },
+    "K5_02": {
+      "validator_version": "0.2.0",
+      "verdict": "PASS",
+      "summary": "valid schedule",
+      "expected_status": "FEASIBLE",
+      "reported_status": "FEASIBLE",
+      "false_infeasible": false,
+      "errors": [],
+      "warnings": [],
+      "breaks": 6,
+      "changed_matches": null,
+      "breaks_per_team": {
+        "Legia": 1,
+        "Polonia": 1,
+        "Wisla": 1,
+        "Lech": 0,
+        "Rakow": 1,
+        "Jagiellonia": 0,
+        "Pogon": 1,
+        "Gornik": 1
+      },
+      "conditions": {
+        "K5": {
+          "score": 1.0,
+          "points": 10,
+          "details": [
+            "6 breaks; baseline 18, target 6"
+          ]
+        }
+      }
+    },
+    "K6_01": {
+      "validator_version": "0.2.0",
+      "verdict": "PASS",
+      "summary": "valid schedule",
+      "expected_status": "FEASIBLE",
+      "reported_status": "FEASIBLE",
+      "false_infeasible": false,
+      "errors": [],
+      "warnings": [],
+      "breaks": 8,
+      "changed_matches": null,
+      "breaks_per_team": {
+        "Legia": 2,
+        "Polonia": 2,
+        "Wisla": 1,
+        "Lech": 1,
+        "Rakow": 1,
+        "Jagiellonia": 1,
+        "Pogon": 0,
+        "Gornik": 0
+      },
+      "conditions": {
+        "K6": {
+          "score": 1.0,
+          "points": 5,
+          "details": []
+        }
+      }
+    },
+    "K6_02": {
+      "validator_version": "0.2.0",
+      "verdict": "PASS",
+      "summary": "valid schedule",
+      "expected_status": "FEASIBLE",
+      "reported_status": "FEASIBLE",
+      "false_infeasible": false,
+      "errors": [],
+      "warnings": [],
+      "breaks": 8,
+      "changed_matches": null,
+      "breaks_per_team": {
+        "Legia": 2,
+        "Polonia": 1,
+        "Wisla": 1,
+        "Lech": 1,
+        "Rakow": 0,
+        "Jagiellonia": 1,
+        "Pogon": 2,
+        "Gornik": 0
+      },
+      "conditions": {
+        "K6": {
+          "score": 1.0,
+          "points": 5,
+          "details": []
+        }
+      }
+    },
+    "K7_01": {
+      "validator_version": "0.2.0",
+      "verdict": "PASS",
+      "summary": "valid schedule",
+      "expected_status": "FEASIBLE",
+      "reported_status": "FEASIBLE",
+      "false_infeasible": false,
+      "errors": [],
+      "warnings": [],
+      "breaks": 6,
+      "changed_matches": null,
+      "breaks_per_team": {
+        "Legia": 1,
+        "Polonia": 1,
+        "Wisla": 1,
+        "Lech": 0,
+        "Rakow": 1,
+        "Jagiellonia": 1,
+        "Pogon": 1,
+        "Gornik": 0
+      },
+      "conditions": {
+        "K7": {
+          "score": 1.0,
+          "points": 10,
+          "details": []
+        }
+      }
+    },
+    "K7_02": {
+      "validator_version": "0.2.0",
+      "verdict": "PASS",
+      "summary": "valid schedule",
+      "expected_status": "FEASIBLE",
+      "reported_status": "FEASIBLE",
+      "false_infeasible": false,
+      "errors": [],
+      "warnings": [],
+      "breaks": 12,
+      "changed_matches": null,
+      "breaks_per_team": {
+        "Legia": 2,
+        "Polonia": 2,
+        "Wisla": 2,
+        "Lech": 1,
+        "Rakow": 1,
+        "Jagiellonia": 1,
+        "Pogon": 2,
+        "Gornik": 1
+      },
+      "conditions": {
+        "K7": {
+          "score": 1.0,
+          "points": 10,
+          "details": []
+        }
+      }
+    },
+    "K8_01": {
+      "validator_version": "0.2.0",
+      "verdict": "PASS",
+      "summary": "valid schedule",
+      "expected_status": "FEASIBLE",
+      "reported_status": "FEASIBLE",
+      "false_infeasible": false,
+      "errors": [],
+      "warnings": [],
+      "breaks": 8,
+      "changed_matches": null,
+      "breaks_per_team": {
+        "Legia": 1,
+        "Polonia": 1,
+        "Wisla": 1,
+        "Lech": 1,
+        "Rakow": 2,
+        "Jagiellonia": 0,
+        "Pogon": 2,
+        "Gornik": 0
+      },
+      "conditions": {
+        "K8": {
+          "score": 1.0,
+          "points": 5,
+          "details": []
+        }
+      }
+    },
+    "K8_02": {
+      "validator_version": "0.2.0",
+      "verdict": "PASS",
+      "summary": "valid schedule",
+      "expected_status": "FEASIBLE",
+      "reported_status": "FEASIBLE",
+      "false_infeasible": false,
+      "errors": [],
+      "warnings": [],
+      "breaks": 18,
+      "changed_matches": null,
+      "breaks_per_team": {
+        "Legia": 1,
+        "Polonia": 1,
+        "Wisla": 2,
+        "Lech": 2,
+        "Rakow": 2,
+        "Jagiellonia": 4,
+        "Pogon": 4,
+        "Gornik": 2
+      },
+      "conditions": {
+        "K8": {
+          "score": 1.0,
+          "points": 5,
+          "details": []
+        }
+      }
+    },
+    "K13_01": {
+      "validator_version": "0.2.0",
+      "verdict": "PASS",
+      "summary": "valid schedule",
+      "expected_status": "FEASIBLE",
+      "reported_status": "FEASIBLE",
+      "false_infeasible": false,
+      "errors": [],
+      "warnings": [],
+      "breaks": 22,
+      "changed_matches": null,
+      "breaks_per_team": {
+        "Legia": 3,
+        "Polonia": 2,
+        "Wisla": 2,
+        "Lech": 2,
+        "Rakow": 3,
+        "Jagiellonia": 3,
+        "Pogon": 3,
+        "Gornik": 4
+      },
+      "conditions": {
+        "K13": {
+          "score": 1.0,
+          "points": 5,
+          "details": []
+        }
+      }
+    },
+    "K13_02": {
+      "validator_version": "0.2.0",
+      "verdict": "PASS",
+      "summary": "test has no solution and the program proved it",
+      "expected_status": "INFEASIBLE_PROVEN",
+      "reported_status": "INFEASIBLE_PROVEN",
+      "false_infeasible": false,
+      "errors": [],
+      "warnings": [],
+      "breaks": null,
+      "changed_matches": null,
+      "breaks_per_team": null,
+      "conditions": {
+        "K13": {
+          "score": 1.0,
+          "points": 5,
+          "details": []
+        }
+      }
+    },
+    "K14_01": {
+      "validator_version": "0.2.0",
+      "verdict": "PASS",
+      "summary": "valid schedule",
+      "expected_status": "FEASIBLE",
+      "reported_status": "FEASIBLE",
+      "false_infeasible": false,
+      "errors": [],
+      "warnings": [],
+      "breaks": 24,
+      "changed_matches": null,
+      "breaks_per_team": {
+        "Legia": 3,
+        "Polonia": 3,
+        "Wisla": 2,
+        "Lech": 3,
+        "Rakow": 4,
+        "Jagiellonia": 2,
+        "Pogon": 3,
+        "Gornik": 4
+      },
+      "conditions": {
+        "K14": {
+          "score": 1.0,
+          "points": 5,
+          "details": []
+        }
+      }
+    },
+    "K14_02": {
+      "validator_version": "0.2.0",
+      "verdict": "PASS",
+      "summary": "test has no solution and the program proved it",
+      "expected_status": "INFEASIBLE_PROVEN",
+      "reported_status": "INFEASIBLE_PROVEN",
+      "false_infeasible": false,
+      "errors": [],
+      "warnings": [],
+      "breaks": null,
+      "changed_matches": null,
+      "breaks_per_team": null,
+      "conditions": {
+        "K14": {
+          "score": 1.0,
+          "points": 5,
+          "details": []
+        }
+      }
+    },
+    "K15_01": {
+      "validator_version": "0.2.0",
+      "verdict": "PASS",
+      "summary": "valid schedule",
+      "expected_status": "FEASIBLE",
+      "reported_status": "FEASIBLE",
+      "false_infeasible": false,
+      "errors": [],
+      "warnings": [],
+      "breaks": 20,
+      "changed_matches": null,
+      "breaks_per_team": {
+        "Legia": 2,
+        "Polonia": 1,
+        "Wisla": 2,
+        "Lech": 3,
+        "Rakow": 2,
+        "Jagiellonia": 3,
+        "Pogon": 3,
+        "Gornik": 4
+      },
+      "conditions": {
+        "K15": {
+          "score": 1.0,
+          "points": 5,
+          "details": []
+        }
+      }
+    },
+    "K15_02": {
+      "validator_version": "0.2.0",
+      "verdict": "PASS",
+      "summary": "test has no solution and the program proved it",
+      "expected_status": "INFEASIBLE_PROVEN",
+      "reported_status": "INFEASIBLE_PROVEN",
+      "false_infeasible": false,
+      "errors": [],
+      "warnings": [],
+      "breaks": null,
+      "changed_matches": null,
+      "breaks_per_team": null,
+      "conditions": {
+        "K15": {
+          "score": 1.0,
+          "points": 5,
+          "details": []
+        }
+      }
+    },
+    "K16_01": {
+      "validator_version": "0.2.0",
+      "verdict": "PASS",
+      "summary": "valid schedule",
+      "expected_status": "FEASIBLE",
+      "reported_status": "FEASIBLE",
+      "false_infeasible": false,
+      "errors": [],
+      "warnings": [],
+      "breaks": 22,
+      "changed_matches": null,
+      "breaks_per_team": {
+        "Legia": 2,
+        "Polonia": 2,
+        "Wisla": 3,
+        "Lech": 3,
+        "Rakow": 4,
+        "Jagiellonia": 2,
+        "Pogon": 2,
+        "Gornik": 4
+      },
+      "conditions": {
+        "K16": {
+          "score": 1.0,
+          "points": 10,
+          "details": []
+        }
+      }
+    },
+    "K16_02": {
+      "validator_version": "0.2.0",
+      "verdict": "PASS",
+      "summary": "test has no solution and the program proved it",
+      "expected_status": "INFEASIBLE_PROVEN",
+      "reported_status": "INFEASIBLE_PROVEN",
+      "false_infeasible": false,
+      "errors": [],
+      "warnings": [],
+      "breaks": null,
+      "changed_matches": null,
+      "breaks_per_team": null,
+      "conditions": {
+        "K16": {
+          "score": 1.0,
+          "points": 10,
+          "details": []
+        }
+      }
+    },
+    "K17_01": {
+      "validator_version": "0.2.0",
+      "verdict": "PASS",
+      "summary": "valid schedule",
+      "expected_status": "FEASIBLE",
+      "reported_status": "FEASIBLE",
+      "false_infeasible": false,
+      "errors": [],
+      "warnings": [],
+      "breaks": 20,
+      "changed_matches": null,
+      "breaks_per_team": {
+        "Legia": 2,
+        "Polonia": 4,
+        "Wisla": 1,
+        "Lech": 4,
+        "Rakow": 2,
+        "Jagiellonia": 1,
+        "Pogon": 3,
+        "Gornik": 3
+      },
+      "conditions": {
+        "K17": {
+          "score": 1.0,
+          "points": 10,
+          "details": []
+        }
+      }
+    },
+    "K17_02": {
+      "validator_version": "0.2.0",
+      "verdict": "PASS",
+      "summary": "test has no solution and the program proved it",
+      "expected_status": "INFEASIBLE_PROVEN",
+      "reported_status": "INFEASIBLE_PROVEN",
+      "false_infeasible": false,
+      "errors": [],
+      "warnings": [],
+      "breaks": null,
+      "changed_matches": null,
+      "breaks_per_team": null,
+      "conditions": {
+        "K17": {
+          "score": 1.0,
+          "points": 10,
+          "details": []
+        }
+      }
+    },
+    "K18_01": {
+      "validator_version": "0.2.0",
+      "verdict": "PASS",
+      "summary": "valid schedule",
+      "expected_status": "FEASIBLE",
+      "reported_status": "FEASIBLE",
+      "false_infeasible": false,
+      "errors": [],
+      "warnings": [],
+      "breaks": 16,
+      "changed_matches": null,
+      "breaks_per_team": {
+        "Legia": 3,
+        "Polonia": 1,
+        "Wisla": 1,
+        "Lech": 3,
+        "Rakow": 1,
+        "Jagiellonia": 3,
+        "Pogon": 3,
+        "Gornik": 1
+      },
+      "conditions": {
+        "K18": {
+          "score": 1.0,
+          "points": 10,
+          "details": []
+        }
+      }
+    },
+    "K18_02": {
+      "validator_version": "0.2.0",
+      "verdict": "PASS",
+      "summary": "test has no solution and the program proved it",
+      "expected_status": "INFEASIBLE_PROVEN",
+      "reported_status": "INFEASIBLE_PROVEN",
+      "false_infeasible": false,
+      "errors": [],
+      "warnings": [],
+      "breaks": null,
+      "changed_matches": null,
+      "breaks_per_team": null,
+      "conditions": {
+        "K18": {
+          "score": 1.0,
+          "points": 10,
+          "details": []
+        }
+      }
+    },
+    "K19_01": {
+      "validator_version": "0.2.0",
+      "verdict": "PASS",
+      "summary": "test has no solution and the program proved it",
+      "expected_status": "INFEASIBLE_PROVEN",
+      "reported_status": "INFEASIBLE_PROVEN",
+      "false_infeasible": false,
+      "errors": [],
+      "warnings": [],
+      "breaks": null,
+      "changed_matches": null,
+      "breaks_per_team": null,
+      "conditions": {
+        "K19": {
+          "score": 1.0,
+          "points": 10,
+          "details": []
+        }
+      }
+    },
+    "K19_02": {
+      "validator_version": "0.2.0",
+      "verdict": "PASS",
+      "summary": "test has no solution and the program proved it",
+      "expected_status": "INFEASIBLE_PROVEN",
+      "reported_status": "INFEASIBLE_PROVEN",
+      "false_infeasible": false,
+      "errors": [],
+      "warnings": [],
+      "breaks": null,
+      "changed_matches": null,
+      "breaks_per_team": null,
+      "conditions": {
+        "K19": {
+          "score": 1.0,
+          "points": 10,
+          "details": []
+        }
+      }
+    },
+    "K20_01": {
+      "validator_version": "0.2.0",
+      "verdict": "PASS",
+      "summary": "test has no solution and the program proved it",
+      "expected_status": "INFEASIBLE_PROVEN",
+      "reported_status": "INFEASIBLE_PROVEN",
+      "false_infeasible": false,
+      "errors": [],
+      "warnings": [],
+      "breaks": null,
+      "changed_matches": null,
+      "breaks_per_team": null,
+      "conditions": {
+        "K20": {
+          "score": 1.0,
+          "points": 15,
+          "details": []
+        }
+      }
+    },
+    "K20_02": {
+      "validator_version": "0.2.0",
+      "verdict": "PASS",
+      "summary": "test has no solution and the program proved it",
+      "expected_status": "INFEASIBLE_PROVEN",
+      "reported_status": "INFEASIBLE_PROVEN",
+      "false_infeasible": false,
+      "errors": [],
+      "warnings": [],
+      "breaks": null,
+      "changed_matches": null,
+      "breaks_per_team": null,
+      "conditions": {
+        "K20": {
+          "score": 1.0,
+          "points": 15,
+          "details": []
+        }
+      }
+    },
+    "K23_01": {
+      "validator_version": "0.2.0",
+      "verdict": "PASS",
+      "summary": "valid schedule",
+      "expected_status": "FEASIBLE",
+      "reported_status": "FEASIBLE",
+      "false_infeasible": false,
+      "errors": [],
+      "warnings": [],
+      "breaks": 78,
+      "changed_matches": 21,
+      "breaks_per_team": {
+        "Piast": 2,
+        "Gornik": 5,
+        "Stal": 7,
+        "Arka": 2,
+        "Termalica": 6,
+        "Radomiak": 8,
+        "Miedz": 5,
+        "Korona": 3,
+        "Puszcza": 4,
+        "Ruch": 6,
+        "Legia": 3,
+        "Stomil": 6,
+        "Zaglebie": 5,
+        "Motor": 4,
+        "Wisla": 6,
+        "Chrobry": 6
+      },
+      "conditions": {
+        "K23": {
+          "score": 1.0,
+          "points": 15,
+          "details": [
+            "21 changed matches; baseline 59, target 21"
+          ]
+        }
+      }
+    },
+    "K23_02": {
+      "validator_version": "0.2.0",
+      "verdict": "PASS",
+      "summary": "valid schedule",
+      "expected_status": "FEASIBLE",
+      "reported_status": "FEASIBLE",
+      "false_infeasible": false,
+      "errors": [],
+      "warnings": [],
+      "breaks": 229,
+      "changed_matches": 10,
+      "breaks_per_team": {
+        "Lech": 10,
+        "Wisla": 8,
+        "Znicz": 12,
+        "Chrobry": 9,
+        "Pogon": 6,
+        "Lechia": 10,
+        "Slask": 10,
+        "Odra": 9,
+        "Warta": 9,
+        "Arka": 9,
+        "Resovia": 10,
+        "Stal": 9,
+        "Gornik": 10,
+        "Legia": 10,
+        "LKS": 9,
+        "Rakow": 10,
+        "Cracovia": 8,
+        "Stomil": 10,
+        "Radomiak": 13,
+        "Polonia": 9,
+        "Termalica": 9,
+        "Widzew": 7,
+        "Korona": 7,
+        "Piast": 7,
+        "Miedz": 9
+      },
+      "conditions": {
+        "K23": {
+          "score": 1.0,
+          "points": 15,
+          "details": [
+            "10 changed matches; baseline 211, target 13"
+          ]
+        }
+      }
+    },
+    "L1_01": {
+      "validator_version": "0.2.0",
+      "verdict": "PASS",
+      "summary": "valid schedule",
+      "expected_status": "FEASIBLE",
+      "reported_status": "FEASIBLE",
+      "false_infeasible": false,
+      "errors": [],
+      "warnings": [],
+      "breaks": 94,
+      "changed_matches": null,
+      "breaks_per_team": {
+        "Legia": 5,
+        "Polonia": 7,
+        "Wisla": 6,
+        "Cracovia": 6,
+        "LKS": 4,
+        "Widzew": 4,
+        "Gornik": 6,
+        "Piast": 8,
+        "Ruch": 4,
+        "Lech": 6,
+        "Rakow": 8,
+        "Jagiellonia": 5,
+        "Pogon": 6,
+        "Slask": 7,
+        "Zaglebie": 6,
+        "Korona": 6
+      },
+      "conditions": {
+        "L1": {
+          "score": 1.0,
+          "points": 10,
+          "details": []
+        }
+      }
+    },
+    "L1_02": {
+      "validator_version": "0.2.0",
+      "verdict": "PASS",
+      "summary": "test has no solution and the program proved it",
+      "expected_status": "INFEASIBLE_PROVEN",
+      "reported_status": "INFEASIBLE_PROVEN",
+      "false_infeasible": false,
+      "errors": [],
+      "warnings": [],
+      "breaks": null,
+      "changed_matches": null,
+      "breaks_per_team": null,
+      "conditions": {
+        "L1": {
+          "score": 1.0,
+          "points": 10,
+          "details": []
+        }
+      }
+    },
+    "L2_01": {
+      "validator_version": "0.2.0",
+      "verdict": "PASS",
+      "summary": "valid schedule",
+      "expected_status": "FEASIBLE",
+      "reported_status": "FEASIBLE",
+      "false_infeasible": false,
+      "errors": [],
+      "warnings": [],
+      "breaks": 198,
+      "changed_matches": null,
+      "breaks_per_team": {
+        "Legia": 16,
+        "Polonia": 16,
+        "Wisla": 12,
+        "Cracovia": 12,
+        "LKS": 8,
+        "Widzew": 8,
+        "Gornik": 4,
+        "Piast": 15,
+        "Ruch": 12,
+        "Lech": 12,
+        "Rakow": 12,
+        "Jagiellonia": 12,
+        "Pogon": 15,
+        "Slask": 16,
+        "Zaglebie": 12,
+        "Korona": 16
+      },
+      "conditions": {
+        "L2": {
+          "score": 1.0,
+          "points": 10,
+          "details": []
+        }
+      }
+    },
+    "L2_02": {
+      "validator_version": "0.2.0",
+      "verdict": "PASS",
+      "summary": "test has no solution and the program proved it",
+      "expected_status": "INFEASIBLE_PROVEN",
+      "reported_status": "INFEASIBLE_PROVEN",
+      "false_infeasible": false,
+      "errors": [],
+      "warnings": [],
+      "breaks": null,
+      "changed_matches": null,
+      "breaks_per_team": null,
+      "conditions": {
+        "L2": {
+          "score": 1.0,
+          "points": 10,
+          "details": []
+        }
+      }
+    },
+    "L4_01": {
+      "validator_version": "0.2.0",
+      "verdict": "PASS",
+      "summary": "valid schedule",
+      "expected_status": "FEASIBLE",
+      "reported_status": "FEASIBLE",
+      "false_infeasible": false,
+      "errors": [],
+      "warnings": [],
+      "breaks": 88,
+      "changed_matches": null,
+      "breaks_per_team": {
+        "Legia": 6,
+        "Polonia": 6,
+        "Wisla": 5,
+        "Cracovia": 3,
+        "LKS": 6,
+        "Widzew": 6,
+        "Gornik": 5,
+        "Piast": 2,
+        "Ruch": 5,
+        "Lech": 6,
+        "Rakow": 7,
+        "Jagiellonia": 5,
+        "Pogon": 7,
+        "Slask": 7,
+        "Zaglebie": 7,
+        "Korona": 5
+      },
+      "conditions": {
+        "L4": {
+          "score": 1.0,
+          "points": 10,
+          "details": []
+        }
+      }
+    },
+    "L4_02": {
+      "validator_version": "0.2.0",
+      "verdict": "PASS",
+      "summary": "valid schedule",
+      "expected_status": "FEASIBLE",
+      "reported_status": "FEASIBLE",
+      "false_infeasible": false,
+      "errors": [],
+      "warnings": [],
+      "breaks": 92,
+      "changed_matches": null,
+      "breaks_per_team": {
+        "Legia": 5,
+        "Polonia": 5,
+        "Wisla": 6,
+        "Cracovia": 6,
+        "LKS": 5,
+        "Widzew": 3,
+        "Gornik": 5,
+        "Piast": 6,
+        "Ruch": 5,
+        "Lech": 6,
+        "Rakow": 6,
+        "Jagiellonia": 3,
+        "Pogon": 8,
+        "Slask": 8,
+        "Zaglebie": 7,
+        "Korona": 8
+      },
+      "conditions": {
+        "L4": {
+          "score": 1.0,
+          "points": 10,
+          "details": []
+        }
+      }
+    },
+    "L5_01": {
+      "validator_version": "0.2.0",
+      "verdict": "PASS",
+      "summary": "valid schedule",
+      "expected_status": "FEASIBLE",
+      "reported_status": "FEASIBLE",
+      "false_infeasible": false,
+      "errors": [],
+      "warnings": [],
+      "breaks": 14,
+      "changed_matches": null,
+      "breaks_per_team": {
+        "Legia": 1,
+        "Polonia": 1,
+        "Wisla": 1,
+        "Cracovia": 1,
+        "LKS": 1,
+        "Widzew": 1,
+        "Gornik": 1,
+        "Piast": 1,
+        "Ruch": 0,
+        "Lech": 1,
+        "Rakow": 1,
+        "Jagiellonia": 0,
+        "Pogon": 1,
+        "Slask": 1,
+        "Zaglebie": 1,
+        "Korona": 1
+      },
+      "conditions": {
+        "L5": {
+          "score": 1.0,
+          "points": 15,
+          "details": [
+            "14 breaks; baseline 84, target 14"
+          ]
+        }
+      }
+    },
+    "L5_02": {
+      "validator_version": "0.2.0",
+      "verdict": "PASS",
+      "summary": "valid schedule",
+      "expected_status": "FEASIBLE",
+      "reported_status": "FEASIBLE",
+      "false_infeasible": false,
+      "errors": [],
+      "warnings": [],
+      "breaks": 16,
+      "changed_matches": null,
+      "breaks_per_team": {
+        "Legia": 1,
+        "Polonia": 1,
+        "Wisla": 0,
+        "Cracovia": 0,
+        "LKS": 2,
+        "Widzew": 2,
+        "Gornik": 1,
+        "Piast": 1,
+        "Ruch": 1,
+        "Lech": 1,
+        "Rakow": 1,
+        "Jagiellonia": 1,
+        "Pogon": 1,
+        "Slask": 1,
+        "Zaglebie": 1,
+        "Korona": 1
+      },
+      "conditions": {
+        "L5": {
+          "score": 1.0,
+          "points": 15,
+          "details": [
+            "16 breaks; baseline 92, target 16"
+          ]
+        }
+      }
+    }
+  },
+  "passed": 45,
+  "base_passed": 5,
+  "base_count": 5,
+  "base_infeasible_passed": 2,
+  "multiplier": 1,
+  "conditions": {
+    "K1": {
+      "tests": 2,
+      "maximum": 10,
+      "points": 10.0,
+      "unverified": 0
+    },
+    "K3": {
+      "tests": 2,
+      "maximum": 15,
+      "points": 15.0,
+      "unverified": 0
+    },
+    "K4": {
+      "tests": 2,
+      "maximum": 10,
+      "points": 10.0,
+      "unverified": 0
+    },
+    "K5": {
+      "tests": 4,
+      "maximum": 10,
+      "points": 10.0,
+      "unverified": 0
+    },
+    "K6": {
+      "tests": 3,
+      "maximum": 5,
+      "points": 5.0,
+      "unverified": 0
+    },
+    "K7": {
+      "tests": 3,
+      "maximum": 10,
+      "points": 10.0,
+      "unverified": 0
+    },
+    "K8": {
+      "tests": 3,
+      "maximum": 5,
+      "points": 5.0,
+      "unverified": 0
+    },
+    "K13": {
+      "tests": 2,
+      "maximum": 5,
+      "points": 5.0,
+      "unverified": 0
+    },
+    "K14": {
+      "tests": 2,
+      "maximum": 5,
+      "points": 5.0,
+      "unverified": 0
+    },
+    "K15": {
+      "tests": 2,
+      "maximum": 5,
+      "points": 5.0,
+      "unverified": 0
+    },
+    "K16": {
+      "tests": 2,
+      "maximum": 10,
+      "points": 10.0,
+      "unverified": 0
+    },
+    "K17": {
+      "tests": 2,
+      "maximum": 10,
+      "points": 10.0,
+      "unverified": 0
+    },
+    "K18": {
+      "tests": 2,
+      "maximum": 10,
+      "points": 10.0,
+      "unverified": 0
+    },
+    "K19": {
+      "tests": 2,
+      "maximum": 10,
+      "points": 10.0,
+      "unverified": 0
+    },
+    "K20": {
+      "tests": 2,
+      "maximum": 15,
+      "points": 15.0,
+      "unverified": 0
+    },
+    "K23": {
+      "tests": 2,
+      "maximum": 15,
+      "points": 15.0,
+      "unverified": 0
+    },
+    "L1": {
+      "tests": 2,
+      "maximum": 10,
+      "points": 10.0,
+      "unverified": 0
+    },
+    "L2": {
+      "tests": 2,
+      "maximum": 10,
+      "points": 10.0,
+      "unverified": 0
+    },
+    "L4": {
+      "tests": 2,
+      "maximum": 10,
+      "points": 10.0,
+      "unverified": 0
+    },
+    "L5": {
+      "tests": 2,
+      "maximum": 15,
+      "points": 15.0,
+      "unverified": 0
+    }
+  },
+  "raw_points": 195.0,
+  "points": 195.0,
+  "maximum": 195
+}

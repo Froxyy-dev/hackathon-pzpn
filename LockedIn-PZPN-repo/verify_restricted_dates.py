@@ -28,7 +28,7 @@ def restricted_dates(n, seed, width, max_width=None, *, roles=0):
     return finish(names, games, legs, rules, rng, roles)
 
 
-def calendar_union(n, seed, count, *, roles=0):
+def calendar_union(n, seed, count, *, roles=0, drop=0):
     """Dopuść dla każdej pary wszystkie daty z kilku pełnych rozkładów."""
     if not 1 <= count < n:
         raise ValueError("Liczba rozkładów musi należeć do zakresu 1..n-1")
@@ -49,7 +49,23 @@ def calendar_union(n, seed, count, *, roles=0):
     dates = set(range(1, n + 1))
     rules = [dict(id=f"f{k}", teams=list(pair), rounds=sorted(dates - choices))
              for k, (pair, choices) in enumerate(allowed.items())]
-    return finish(names, games, legs, rules, rng, roles)
+    data, games = finish(names, games, legs, rules, rng, roles)
+    if drop:
+        # Osobny generator pozwala porównać te same losowania ról i dat
+        # przed dodaniem nowych zakazów. Chronimy tylko plan świadka.
+        extra = Random(seed + 76)
+        eligible = [r for r in rules if len(r["rounds"]) < n - 1]
+        if not 0 <= drop <= len(eligible):
+            raise ValueError("Za mało par z więcej niż jedną datą")
+        chosen = {frozenset((g["home"], g["away"])): g["round"]
+                  for g in games if g["round"] <= n}
+        for rule in extra.sample(eligible, drop):
+            keep = chosen[frozenset(rule["teams"])]
+            others = dates - set(rule["rounds"]) - {keep}
+            rule["rounds"].append(extra.choice(sorted(others)))
+            rule["rounds"].sort()
+        measure(data, games)
+    return data, games
 
 
 def finish(names, games, legs, rules, rng, roles):
@@ -82,6 +98,8 @@ if __name__ == "__main__":
     mode = cli.add_mutually_exclusive_group()
     mode.add_argument("--calendars", type=int, help="Połącz dozwolone daty z tylu rozkładów par")
     mode.add_argument("--width", type=int, help="Liczba dostępnych kolejek na parę")
+    cli.add_argument("--drop", type=int, default=0,
+                     help="Przy --calendars usuń po jednej alternatywnej dacie dla tylu par")
     cli.add_argument("--max-width", type=int,
                      help="Losuj liczbę dostępnych kolejek od --width do --max-width")
     cli.add_argument("--roles", type=int, default=0,
@@ -90,6 +108,8 @@ if __name__ == "__main__":
     args = cli.parse_args()
     if args.calendars is not None and not 1 <= args.calendars < args.teams:
         cli.error("--calendars musi być dodatnie i mniejsze od liczby klubów")
+    if args.drop < 0 or (args.drop and not args.calendars):
+        cli.error("--drop wymaga --calendars i nieujemnej liczby par")
     if args.width is not None and not 1 <= args.width < args.teams:
         cli.error("--width musi być dodatnie i mniejsze od liczby klubów")
     if args.max_width is not None and (args.width is None or not args.width <= args.max_width < args.teams):
@@ -99,10 +119,17 @@ if __name__ == "__main__":
     failures = 0
     for seed in range(args.start, args.start+args.count):
         if args.calendars:
-            data, games = calendar_union(args.teams, seed, args.calendars, roles=args.roles)
+            try:
+                data, games = calendar_union(args.teams, seed, args.calendars,
+                                             roles=args.roles, drop=args.drop)
+            except ValueError as exc:
+                cli.error(f"Ziarno {seed}, {exc}")
             label = f"union_{args.calendars}"
             family = f"round_{label}"
             description = f"Terminy z {args.calendars} niezależnych rozkładów par."
+            if args.drop:
+                family += f"_drop_{args.drop}"
+                description += f" Usunięto po jednym terminie dla {args.drop} par."
         else:
             width = args.width or 4 + (seed//2)%min(8, args.teams-4)
             data, games = restricted_dates(args.teams, seed, width, args.max_width, roles=args.roles)

@@ -100,6 +100,26 @@ class SolverTests(unittest.TestCase):
             self.assertEqual(witness, games)
             measure(with_roles, witness)
 
+    def test_extra_bans_preserve_the_calendar_witness(self):
+        from verify_restricted_dates import calendar_union, measure
+
+        data, games = calendar_union(9, 93, 4, roles=10)
+        stricter, witness = calendar_union(9, 93, 4, roles=10, drop=7)
+        self.assertEqual(games, witness)
+        self.assertEqual(data["home_required"], stricter["home_required"])
+        self.assertEqual(data["home_forbidden"], stricter["home_forbidden"])
+        changed = 0
+        for a, b in zip(data["forbidden_match"], stricter["forbidden_match"], strict=True):
+            self.assertEqual(a["teams"], b["teams"])
+            self.assertLessEqual(set(a["rounds"]), set(b["rounds"]))
+            difference = len(b["rounds"]) - len(a["rounds"])
+            self.assertIn(difference, (0, 1))
+            changed += difference
+        self.assertEqual(changed, 7)
+        measure(stricter, games)
+        with self.assertRaises(ValueError):
+            calendar_union(9, 93, 1, drop=1)
+
     def test_calendar_union_single_schedule_and_invalid_sizes(self):
         from verify_restricted_dates import calendar_union, measure
 
@@ -109,6 +129,60 @@ class SolverTests(unittest.TestCase):
         for count in (0, 9):
             with self.assertRaises(ValueError):
                 calendar_union(9, 505, count)
+
+    def test_balanced_byes_match_three_rotations(self):
+        from itertools import combinations
+        from solver.bye_dates import balanced_byes
+
+        # W kolejce t wolny jest klub t. W dwóch pozostałych planach
+        # przesuwamy każdą kolejkę odpowiednio o 1 i 2.
+        n = 5
+        pairs = list(combinations(range(n + 1), 2))
+        banned = []
+        for i, j in pairs:
+            day = i if j == n else (i + j) * pow(2, -1, n) % n
+            allowed = {(day + shift) % n for shift in range(3)}
+            banned.append(set(range(n)) - allowed if j != n else set())
+        expected = {(i, (i + shift) % n) for i in range(n) for shift in range(3)}
+        self.assertEqual(balanced_byes(n, pairs, banned, monotonic() + 2), expected)
+        self.assertIsNone(balanced_byes(n, pairs, banned, monotonic() - 1))
+        # Para (0, 2) traci termin 1. Na powtórkę pozostaje wspólna
+        # wolna data 2. Zastępuje ona potencjalne pauzy obu klubów.
+        banned[pairs.index((0, 2))].add(1)
+        shifted = (expected | {(0, 1), (2, 1)}) - {(0, 2), (2, 2)}
+        self.assertEqual(balanced_byes(n, pairs, banned, monotonic() + 2), shifted)
+        # Czterech rywali w tej samej kolejce wyklucza pokrycie trzema planami.
+        crowded = [{3, 4} if j != n else set() for i, j in pairs]
+        self.assertIsNone(balanced_byes(n, pairs, crowded, monotonic() + 2))
+
+    def test_failed_bye_proposal_keeps_original_dates(self):
+        from unittest.mock import patch
+        from solver.matchings import restricted_schedule
+        from verify_restricted_dates import restricted_dates, measure
+
+        data, _ = restricted_dates(9, 505, 1)
+        # Każdy klub miałby pauzę tylko w pierwszej kolejce.
+        impossible = {(i, 0) for i in range(9)}
+        with patch("solver.matchings.balanced_byes", return_value=impossible) as propose:
+            result = restricted_schedule(data, monotonic() + 3)
+        propose.assert_called_once()
+        self.assertIsNotNone(result)
+        measure(data, result)
+
+    def test_bye_proposal_still_respects_stadium_bans(self):
+        from itertools import combinations
+        from unittest.mock import patch
+        from solver.matchings import try_byes
+
+        pairs = list(combinations(range(6), 2))
+        banned = [set() for pair in pairs]
+        banned[pairs.index((0, 5))].add(1)
+        byes = {(i, t) for i in range(5) for t in (0, 1)}
+        with patch("solver.matchings.matching_layers", side_effect=TimeoutError) as build:
+            self.assertIsNone(try_byes(5, pairs, banned, byes, monotonic() + 1))
+        trial = build.call_args.args[2]
+        self.assertEqual(trial[pairs.index((0, 5))], {1, 2, 3, 4})
+        self.assertEqual(banned[pairs.index((0, 5))], {1})
 
     def test_round_support_counts_every_matching_and_joint_occurrence(self):
         from collections import Counter

@@ -7,6 +7,7 @@ from ortools.sat.python import cp_model as cp
 
 from check import validate
 
+from .bye_dates import balanced_byes
 from .model import SUCCESS, engine, worker_count
 from .orientation import orient_dates
 
@@ -266,31 +267,33 @@ def restricted_schedule(data, until):
     for rule in data.get("forbidden_match", []):
         blocked.setdefault(frozenset(rule["teams"]), set()).update(
             (t-1) % n for t in rule["rounds"])
+    names = teams + [None]
+    pairs = list(combinations(range(n+1), 2))
+    # Oszacuj wolne daty, zanim nałożymy dodatkowe
+    # warunki na jeden z planów (transmisje, stadiony).
+    byes = None
+    # W większej lidze ta próba zużywała czas potrzebny na ważenie.
+    if n <= 17 and until - monotonic() > 1:
+        raw = [blocked.get(frozenset((names[i], names[j])), ()) for i, j in pairs]
+        byes = balanced_byes(n, pairs, raw, until)
+
     for pick in data.get("tv_picks", []):
         blocked.setdefault(frozenset(pick["teams"]), set()).update(
             t for t in range(n) if t != (pick["round"]-1) % n)
     restrict_stadium_dates(data, blocked)
     # Ostatni wierzchołek reprezentuje pauzę. Przy wyborze metody
     # liczymy tylko terminy rzeczywistych spotkań.
-    names = teams + [None]
-    pairs = list(combinations(range(n+1), 2))
     banned = [blocked.get(frozenset((names[a], names[b])), ()) for a, b in pairs]
     available = sum(n - len(ban) for (_, b), ban in zip(pairs, banned) if b != n)
     if available > 5 * (n * (n-1) // 2):
         return None
-    try:
-        layers = matching_layers(n, pairs, banned, until)
-    except TimeoutError:
-        return None
-    if not layers:
-        return None
 
-    def finish(dates):
+    def finish(dates, deadline):
         if len({(t, i) for t, pair in zip(dates, pairs) for i in pair}) != n*(n+1):
             return None
         plan = [dict(round=t+1, home=names[a], away=names[b])
                 for t, (a, b) in zip(dates, pairs) if b != n]
-        result = orient_dates(data, plan, until)
+        result = orient_dates(data, plan, deadline)
         if result:
             try:
                 validate(data, result)
@@ -298,15 +301,32 @@ def restricted_schedule(data, until):
                 return None
         return result
 
+    if byes:
+        # Zawężenie jest próbne. Zostaw czas na pełne listy terminów.
+        now = monotonic()
+        trial_end = now + min(5.0, 0.4 * (until - now))
+        dates = try_byes(n, pairs, banned, byes, trial_end)
+        if dates and monotonic() < trial_end:
+            result = finish(dates, trial_end)
+            if result:
+                return result
+
+    try:
+        layers = matching_layers(n, pairs, banned, until)
+    except TimeoutError:
+        return None
+    if not layers:
+        return None
+
     dates = likely_dates(n, pairs, layers, until)
     if dates:
-        result = finish(dates)
+        result = finish(dates, until)
         if result:
             return result
     if until - monotonic() > 0.1:
         dates = supported_dates(n, pairs, layers, until)
         if dates:
-            return finish(dates)
+            return finish(dates, until)
     return None
 
 
@@ -401,3 +421,19 @@ def restrict_stadium_dates(data, blocked):
         for clubs in (home[t], away[t]):
             for pair in combinations(clubs, 2):
                 blocked.setdefault(frozenset(pair), set()).add(t)
+
+
+def try_byes(n, pairs, banned, byes, until):
+    """Przetestuj proponowane pauzy bez modyfikowania pełnych list dat."""
+    trial = []
+    for (i, j), ban in zip(pairs, banned):
+        if j == n:
+            ban = set(ban) | {t for t in range(n) if (i, t) not in byes}
+        trial.append(ban)
+    try:
+        layers = matching_layers(n, pairs, trial, until)
+    except TimeoutError:
+        return None
+    if not layers:
+        return None
+    return supported_dates(n, pairs, layers, until)

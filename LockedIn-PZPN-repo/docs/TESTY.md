@@ -2,7 +2,7 @@
 
 ## Bieżące rozwiązanie
 
-Wersja v58 uzyskała **45/45 poprawnych odpowiedzi i 195/195 punktów** w lokalnej ocenie jawnego pakietu etapu 2. Wynik dotyczy testów automatycznych. Testy ukryte i ocena jury pozostają osobne. [Historia wersji](../reports/versions.csv) zawiera skróty SHA-256 i wyniki pełnych przebiegów. Do v42 skrót obejmował plik `solver.py`. Od v43 funkcja `rank_cases.sources(False)` liczy go z nazw i treści programu startowego, walidatora `check.py` i wszystkich modułów pakietu.
+Wersja v59 uzyskała **45/45 poprawnych odpowiedzi i 195/195 punktów** w lokalnej ocenie jawnego pakietu etapu 2. Wynik dotyczy testów automatycznych. Testy ukryte i ocena jury pozostają osobne. [Historia wersji](../reports/versions.csv) zawiera skróty SHA-256 i wyniki pełnych przebiegów. Do v42 skrót obejmował plik `solver.py`. Od v43 funkcja `rank_cases.sources(False)` liczy go z nazw i treści programu startowego, walidatora `check.py` i wszystkich modułów pakietu.
 
 | Co sprawdzić | Jak odtworzyć |
 |---|---|
@@ -18,6 +18,8 @@ Do odtworzenia testów potrzebne są zależności projektu i lokalny pakiet orga
 W trybie `--calendars 4` generator losuje cztery rozkłady par. Dopuszcza dla każdej pary sumę zbiorów jej terminów, więc powtórzenia mogą pozostawić mniej niż cztery daty. W jednej kolejce każdy klub ma co najwyżej czterech potencjalnych rywali. To odróżnia ten test od niezależnego losowania czterech terminów na parę przez `--width 4`. Pierwszy rozkład z dobranymi gospodarzami przechodzi sprawdzenie walidatorem. Solver otrzymuje wyłącznie warunki. Brak planu w limicie oznacza nieudaną próbę, którą skrypt sygnalizuje kodem wyjścia 1. Opcja `--feed` dodaje takie przypadki i wolne przebiegi do lokalnej kolejki rankingu.
 
 ### K4 z datami z kilku rozkładów
+
+[Porównanie v58 i v59](../reports/k4-v59.md) pokazuje skuteczność wyboru pauz. Aby dodatkowo zabronić jednej alternatywnej daty dla każdej z czterech wylosowanych par, użyj `python verify_restricted_dates.py --teams 17 --calendars 4 --drop 4 --start 303020 --count 2 --seconds 10`. Bez `--drop` dostaniesz te same rozkłady i role przed nałożeniem dodatkowych zakazów.
 
 [Wyniki v58](../reports/k4-calendars-v58.csv) pokazują, ile lig otrzymało poprawny plan w ciągu 8 s. Dla każdej liczby klubów i rozkładów wygenerowano osiem lig bez dodatkowych nakazów i zakazów gry u siebie. Ziarna 294000–294047 obejmują jedną i dwie rundy. Kolumna `first_s` zawiera czas do pierwszego planu lub `miss`, gdy nie uzyskaliśmy poprawnego wyniku.
 

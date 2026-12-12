@@ -1957,7 +1957,7 @@ def split_schedule(data, group, mask, until):
     outside = [t for t in range(r) if not mask & (1 << t)]
     left = [a for a in teams if a in group]
     right = [a for a in teams if a not in group] + [None]*(n % 2)
-    if len(left) < h:
+    while len(left) < h:
         left.append(right.pop(0))
     fixtures = []
 
@@ -2094,6 +2094,22 @@ def overfull_conflict(data, blocks=None):
                 return sorted({key for (a, b), mask in allowed.items()
                                if a in group and b in group and mask & ~dates == 0
                                for key in reasons[a, b]})
+    if blocks is not None and not blocks:
+        # Już część par ograniczonych do tych samych terminów może
+        # wskazać grupę. To tylko kandydat do konstrukcji, bez wniosków
+        # o sprzeczności pozostałych układów.
+        half = (n+1)//2
+        q = half-1+half%2
+        clusters = {}
+        for pair, mask in allowed.items():
+            if mask.bit_count() == q and q >= 3:
+                clusters.setdefault(mask, []).append(pair)
+        for mask in sorted(clusters, key=lambda m: (-len(clusters[m]), m)):
+            if len(clusters[mask]) >= 3:
+                group = set().union(*clusters[mask])
+                if len(group) <= half:
+                    blocks.append((group, mask))
+                    break
     return None
 
 

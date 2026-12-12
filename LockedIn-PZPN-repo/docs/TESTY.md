@@ -307,3 +307,7 @@ Dodatkowy eksperyment na ziarnach 77000–77099 obejmował także zamknięcia st
 `python verify_group_constraints.py` uruchamia pełne `solve` z budżetem 1 s na syntetyczne wejście. Walidator przyjął wszystkie 800 wyników dla 24 i 25 klubów. W 600 przypadkach na ziarnach 77000–77099 i 78000–78199 generator dodaje zamknięcia stadionów, obowiązki gospodarzy oraz transmisje do terminarza konstrukcyjnego. Pozostałe 200 (79000–79099) korzysta z osobnych konstrukcji w `stress.py`, w tym niezależnie przestawia kluby w meczach międzygrupowych K3. Dochodzą m.in. limity bezpieczeństwa i odstępy.
 
 Przed dodaniem wspólnego modelu z rolami przypadek 79000 dla 25 klubów kończył się UNKNOWN po 18,5 s. W v21 uzyskano poprawny plan po około 0,016 s. Trzy przypadki stadionowe dla 25 klubów (77056, 77085, 78193) zajęły poniżej 0,05 s każdy. Próby sprawdzają wykonalność i poprawność, bez gwarancji minimalnej liczby przerw.
+
+## Niepełne grupy w v22
+
+`python verify_partial_groups.py` usuwa losowo część ograniczeń par wewnątrz grupy. Pozostałe warunki z `verify_group_constraints.mixed` pozostają bez zmian, więc nadal istnieje wcześniej zweryfikowany terminarz. Dla każdej z czterech szans zachowania pojedynczej reguły (80%, 50%, 35% i 20%) generator tworzy 100 prób K3 i 100 prób K4. We wszystkich 800 przypadkach `solve` przy budżecie 1 s zwróciło poprawny plan potwierdzony przez walidator. W 400 próbach K3 rezultat miał 32 przerwy dla jednej rundy i 76 dla dwóch. To wyniki konstrukcji dla tego generatora, bez twierdzenia o optymalności.

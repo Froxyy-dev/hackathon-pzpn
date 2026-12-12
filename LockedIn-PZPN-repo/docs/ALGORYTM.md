@@ -192,3 +192,7 @@ Dla licznych transmisji lub ograniczeń odstępów `fit_role_template` próbuje 
 Przed CP-SAT usuwamy pozycje wykluczone przez role, zajęte miejsca, zapełnienie grupy oraz brak rywala na potrzeby transmisji. W modelu każdy klub zajmuje jedną pozycję w każdej części, a ograniczenie AllDifferent zapobiega kolizjom. Tabele pozycji opisują transmisje i zakazy. Zmienne gospodarzy są potrzebne tylko dla nierozstrzygniętych limitów bezpieczeństwa. Daty tworzymy dla par z warunkami odstępu. Dla par międzygrupowych w kolejnych terminach datę można wyznaczyć bez tabeli jako różnicę pozycji modulo rozmiar grupy. W dwóch rundach minimalny odstęp g oznacza g ≤ |t₁−t₂| ≤ r−g, gdzie r jest liczbą kolejek pierwszej rundy.
 
 To ograniczona rodzina rozwiązań. Walidacja obejmuje cały terminarz, w tym długości serii. Gdy przypisanie zawiedzie, pozostają wcześniejszy model ze swobodnym wyborem gospodarzy i pełne wyszukiwanie.
+
+## Częściowe grupy w v22
+
+Jeżeli nie wykryto kompletnej grupy, szukamy co najmniej trzech par z identycznym zbiorem q dopuszczalnych terminów. Liczba q musi się zgadzać z długością części wewnętrznej szablonu. Rozważamy najpierw zbiory o największej liczbie par. Gdy ich końce mieszczą się w jednej połowie ligi, traktujemy te kluby jako zalążek grupy. Pozostałe miejsca wypełnia konstrukcja, a w modelu przypisania można na nie wybrać dowolne pozostałe kluby. Próg trzech par służy wyłącznie do wyboru próby. Nie ma wpływu na dowody sprzeczności.

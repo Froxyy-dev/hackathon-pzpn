@@ -1788,6 +1788,77 @@ def role_exclusions(data, rounds):
     return no_home, no_away, must_play
 
 
+def odd_components(graph):
+    """Szukaj świadectwa Tutte'a. Brak świadectwa niczego nie rozstrzyga."""
+    # Każda nieparzysta składowa po usunięciu S musi zagrać przynajmniej
+    # jeden mecz z S. Każdy klub w S obsłuży tylko jedną taką składową.
+    size = len(graph)
+    if min(row.bit_count() for row in graph) >= size//2:
+        return None
+    full = (1 << size)-1
+    # Kandydaci na S to m.in. wspólni rywale dwóch klubów, które
+    # nie mogą zagrać ze sobą. Sam dowód zawsze sprawdza cały graf.
+    cuts = {0, *graph}
+    # Przy nieregularnych zakazach łącznicy mogą nie mieć wspólnego
+    # sąsiada. Sprawdź też grupy o największej liczbie możliwych rywali.
+    by_degree = {}
+    for i, row in enumerate(graph):
+        degree = row.bit_count()
+        by_degree[degree] = by_degree.get(degree, 0) | (1 << i)
+    prefix = 0
+    for degree in sorted(by_degree, reverse=True):
+        prefix |= by_degree[degree]
+        if 2*prefix.bit_count() >= size:
+            break
+        cuts.add(prefix)
+    for i, row in enumerate(graph):
+        for j in range(i):
+            if not (row >> j & 1):
+                cuts.add(row & graph[j])
+    for removed in sorted(cuts, key=lambda x: (x.bit_count(), x)):
+        k = removed.bit_count()
+        if 2*k >= size:
+            break
+        rest = full ^ removed
+        odd = 0
+        while rest:
+            front = rest & -rest
+            parity = 0
+            while front:
+                bit = front & -front
+                rest ^= bit
+                parity ^= 1
+                front = (front | graph[bit.bit_length()-1]) & rest
+            odd += parity
+            if odd > k:
+                return removed
+            if odd + rest.bit_count() <= k:
+                break
+    return None
+
+
+def round_conflict(teams, blocked):
+    """K3/K4. Pauzę reprezentuje dodatkowy wierzchołek grafu skojarzeń."""
+    clubs = list(teams) + [None]*(len(teams)%2)
+    idx = {club: i for i, club in enumerate(clubs)}
+    full = (1 << len(clubs))-1
+    for t in range(len(clubs)-1):
+        graph = [full ^ (1 << i) for i in range(len(clubs))]
+        for i, club in enumerate(teams):
+            for rival in blocked[club][t]:
+                j = idx[rival]
+                graph[i] &= ~(1 << j)
+                graph[j] &= ~(1 << i)
+        removed = odd_components(graph)
+        if removed is not None:
+            # Zachowaj wszystkie powody blokad poza S. Usunięcie ograniczeń
+            # dotyczących wyłącznie S nie zmienia grafu po skasowaniu S.
+            return sorted({key for i, club in enumerate(teams) if not (removed >> i & 1)
+                           for rival, reason in blocked[club][t].items()
+                           if not (removed >> idx[rival] & 1) for key in reason})
+    return None
+
+
 def opponent_conflict(data):
     """Czy każdy klub osobno może przypisać kolejkom wszystkich rywali i pauzę?"""
     teams = data["teams"]
@@ -1834,7 +1905,7 @@ def opponent_conflict(data):
         conflict = matching_conflict(rivals[a], blocked[a])
         if conflict:
             return conflict
-    return None
+    return round_conflict(teams, blocked)
 
 
 def paired_roles(data, games):

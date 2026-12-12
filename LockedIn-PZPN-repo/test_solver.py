@@ -25,6 +25,33 @@ def tv(key, r, a, b, home=None):
 
 
 class SolverTests(unittest.TestCase):
+    def test_forced_start_can_return_to_previous_phase(self):
+        # Pierwsze trzy mecze u siebie wymuszają dwie przerwy. Ustalony
+        # ciąg HHHAAAH zawiera jeszcze dwie, ponad limit trzech.
+        data = case(scored=["K3"], home_required=[dict(id="h", team="A", rounds=[1, 2, 3])])
+        season = Season(data)
+        for t, role in enumerate("HHHAAAH"):
+            season.model.add(season.h[0][t] == int(role == "H"))
+        answers = []
+        quality = Quality(season, answers.append)
+        self.assertEqual(quality.forced_breaks()[0], 2)
+        self.assertFalse(quality.bounded_start(monotonic()+1))
+        self.assertTrue(quality.forced_start(monotonic()+1))
+        self.assertEqual(len(answers), 1)
+        validate(data, answers[0]["matches"])
+
+    def test_failed_forced_start_does_not_report_league_conflict(self):
+        data = case(scored=["K3"])
+        season = Season(data)
+        for t, role in enumerate("HHHAAAH"):
+            season.model.add(season.h[0][t] == int(role == "H"))
+        answers = []
+        quality = Quality(season, answers.append)
+        self.assertFalse(quality.forced_start(monotonic()+1))
+        self.assertFalse(answers)
+        self.assertTrue(quality.open_start(monotonic()+2))
+        validate(data, answers[0]["matches"])
+
     def test_paired_second_attempt_preserves_base_model(self):
         from verify_fresh import circle
 

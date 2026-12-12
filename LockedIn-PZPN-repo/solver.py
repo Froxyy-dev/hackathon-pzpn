@@ -600,6 +600,23 @@ class Quality:
                 return True
         return False
 
+    def forced_start(self, until):
+        """Dopuść dwie dodatkowe przerwy względem wymuszeń każdego klubu."""
+        if not self.prepared:
+            self.prepare()
+        # Pomiędzy ustalonymi rolami można zmienić fazę i wrócić do
+        # poprzedniej. Taki ruch wymaga dwóch przerw ponad minimum.
+        model = self.x.model.clone()
+        for row, bound in zip(self.first, self.forced_breaks()):
+            model.add(sum(row) <= max(3, bound+2))
+        probe = engine(until-monotonic())
+        probe.parameters.cp_model_probing_level = 0
+        probe.parameters.max_presolve_iterations = 1
+        if probe.solve(model) not in SUCCESS:
+            return False
+        self.consider(self.x.extract(probe.value))
+        return True
+
     def open_start(self, until):
         """K3. Znieś indywidualne limity, nadal minimalizując sumę przerw."""
         model = self.x.model.clone()
@@ -2677,6 +2694,11 @@ def solve(data, seconds=None, on_result=None):
             if quality.bounded_start(until, short_budget=remaining < 7) or initial:
                 quality.improve(end)
                 return result
+            remaining = end-monotonic()
+            if n >= 16 and remaining > 3:
+                if quality.forced_start(monotonic()+min(1.55, 0.28*remaining)):
+                    quality.improve(end)
+                    return result
             if len(data.get("tv_picks", [])) >= 3*n and end - monotonic() > 1.6:
                 if quality.open_start(monotonic()+min(1.25, 0.255*(end-monotonic()))):
                     quality.improve(end)

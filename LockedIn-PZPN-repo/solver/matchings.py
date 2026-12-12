@@ -7,7 +7,7 @@ from ortools.sat.python import cp_model as cp
 
 from check import validate
 
-from .bye_dates import balanced_byes
+from .bye_dates import balanced_byes, prefer_byes
 from .matching_dp import compact_layers, matching_layers, matching_marginals, matching_support
 from .model import SUCCESS, engine, worker_count
 from .orientation import orient_dates
@@ -188,7 +188,7 @@ def restricted_schedule(data, until):
     return None
 
 
-def likely_dates(n, pairs, layers, until, *, preferences=()):
+def likely_dates(n, pairs, layers, until, *, preferences=(), streaks=()):
     """Szukaj zgodnych dat przez ważenie skojarzeń, zostawiając czas CP-SAT."""
     import numpy as np
 
@@ -201,27 +201,19 @@ def likely_dates(n, pairs, layers, until, *, preferences=()):
     shares = np.zeros(size)
     rng = np.random.default_rng(42)
     start = monotonic()
-    # W największej lidze jedna iteracja jest droższa. Dajemy próbie
-    # z cyklicznym tłumieniem czas, zanim wyróżnimy konkretne daty.
     if n >= 25:
         restart_until = start + min(9.0, 0.80 * (until-start))
         long_steps = 450
-        attempts = ["initial", "cyclic", "preferred", "preferred"]
     else:
         restart_until = start + min(1.8, 0.16 * (until-start))
         long_steps = 250
-        attempts = ["initial", "preferred", "preferred", "cyclic"]
 
-    # Pierwsza próba pozostaje neutralna. Następne mogą uwzględnić
-    # dopasowanie ról, zanim zaczniemy wyróżniać pojedyncze daty.
-    attempts[1:1] = ["stadiums"] * len(preferences)
-    preferences = iter(preferences)
     choices = iter(())
-    for attempt in attempts + ["random"] * 5:
+    retries = []
+    for attempt, bias in date_trials(n, preferences, streaks, retries):
         if attempt != "initial" and monotonic() >= restart_until:
             return None
-        short = attempt in ("initial", "preferred", "stadiums")
-        bias = next(preferences) if attempt == "stadiums" else None
+        short = attempt not in ("random", "cyclic")
         preferred = next(choices, None) if attempt == "preferred" else None
         weights = np.exp(rng.normal(0, 1.25, size)) if attempt == "random" else np.ones(size)
         if preferred is not None:
@@ -246,6 +238,12 @@ def likely_dates(n, pairs, layers, until, *, preferences=()):
                 # mieć jednocześnie udziału ponad połowę. Sprawdź też pokrycie
                 # jawnie przed przekazaniem dat do modelu ustalającego role.
                 return q.argmax(axis=0).tolist()
+            # Wczesne rozkłady pauz zachowujemy przed kolejnymi zmianami
+            # wag. Użyjemy ich dopiero po zwykłych próbach wyboru dat.
+            if attempt == "streaks" and step in (5, 11):
+                for candidate in prefer_byes(pairs, q, bias):
+                    if not any(np.array_equal(candidate, old) for old in retries):
+                        retries.append(candidate)
             # Propagacja przekonań. Każda para wybiera dokładnie jedną datę.
             # Usuń wpływ starej wagi i zsumuj szanse w pozostałych kolejkach.
             odds = q / np.maximum(1e-10, 1-q) / weights.reshape(n, -1)
@@ -266,6 +264,28 @@ def likely_dates(n, pairs, layers, until, *, preferences=()):
             # Najpierw rozstrzygaj wybory najbliższe progowi 1/2.
             choices = iter(np.argsort(np.abs(q.ravel() - 0.5)))
     return None
+
+
+def date_trials(n, preferences, streaks, retries):
+    """Próby z wagami. Listę pauz uzupełniamy w trakcie prób z seriami."""
+    yield "initial", None
+    for bias in preferences:
+        yield "stadiums", bias
+    for bias in streaks:
+        yield "streaks", bias
+    # Przy 25 klubach sprawdzamy cykliczne tłumienie wcześniej,
+    # ponieważ droższe iteracje mogą wyczerpać budżet tej metody.
+    if n >= 25:
+        yield "cyclic", None
+    yield "preferred", None
+    yield "preferred", None
+    if n < 25:
+        yield "cyclic", None
+    yield "random", None
+    for bias in retries:
+        yield "byes", bias
+    for _ in range(4):
+        yield "random", None
 
 
 def restrict_stadium_dates(data, blocked):
@@ -314,9 +334,8 @@ def try_byes(n, pairs, banned, byes, until, *, data=None):
     # rzadko uzgadnia wszystkie kolejki w czasie tej próby.
     if n > 17:
         preferences = stadium_preferences(data, pairs, layers) if data else ()
-        if data and n >= 25:
-            preferences += streak_preferences(data, pairs)
-        dates = likely_dates(n, pairs, layers, until, preferences=preferences)
+        streaks = streak_preferences(data, pairs) if data and n >= 25 else ()
+        dates = likely_dates(n, pairs, layers, until, preferences=preferences, streaks=streaks)
         if dates:
             return dates
     return supported_dates(n, pairs, layers, until)

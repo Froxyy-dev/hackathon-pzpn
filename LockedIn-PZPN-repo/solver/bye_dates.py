@@ -49,3 +49,39 @@ def balanced_byes(n, pairs, banned, until):
         pending = unresolved
 
     return {(i, t) for i in range(n) for t in range(n) if free[i][t]}
+
+
+def prefer_byes(pairs, shares, bias):
+    """Przygotuj dwie próby z najbardziej prawdopodobnymi pauzami.
+
+    Wiersze udziałów odpowiadają kolejkom. Dla każdej pary z fikcyjnym
+    klubem wybieramy jej najlepszą kolejkę, potem porównujemy te wybory
+    między klubami. Żadna próba nie zmienia listy dozwolonych spotkań.
+    """
+    import numpy as np
+
+    n = len(shares)
+    candidates = []
+    for k, (_, b) in enumerate(pairs):
+        if b != n:
+            continue
+        t = int(shares[:, k].argmax())
+        if shares[t, k] > 0:
+            candidates.append((shares[t, k], k, t))
+
+    # W każdej kolejce jest dokładnie jedna pauza. Jeżeli kluby wybrały
+    # tę samą datę, preferujemy silniejsze wskazanie.
+    selected = {}
+    counts = {n // 4, (n + 2) // 3}
+    for _, k, t in sorted(candidates, key=lambda x: -x[0]):
+        if t in selected:
+            continue
+        selected[t] = k
+        if len(selected) in counts:
+            weights = bias.copy().reshape(shares.shape)
+            for day, pair in selected.items():
+                weights[:, pair] = 1e-6
+                weights[day, pair] = 1e6
+            yield weights.ravel()
+        if len(selected) >= max(counts):
+            break

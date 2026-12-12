@@ -26,6 +26,48 @@ def tv(key, r, a, b, home=None):
 
 
 class SolverTests(unittest.TestCase):
+    def test_bye_preferences_choose_distinct_days_and_keep_all_options(self):
+        import numpy as np
+        from solver.bye_dates import prefer_byes
+
+        n = 9
+        pairs = [(0, 1)] + [(i, n) for i in range(n)]
+        shares = np.zeros((n, len(pairs)))
+        shares[0, 0] = 1  # zwykły mecz
+        shares[1, 1] = 0.55
+        shares[1, 2] = 0.45  # ten sam dzień, słabsze wskazanie
+        shares[2, 3] = 0.4
+        shares[3, 4] = 0.3
+        bias = np.linspace(0.5, 2, shares.size)
+        original = bias.copy()
+        variants = list(prefer_byes(pairs, shares, bias))
+        np.testing.assert_array_equal(bias, original)
+        self.assertEqual(len(variants), 2)
+        for weights, expected in zip(variants, [[1, 3], [1, 3, 4]]):
+            self.assertTrue(np.all(weights > 0))
+            changed = (weights != original).reshape(shares.shape)
+            self.assertEqual(np.flatnonzero(changed.any(axis=0)).tolist(), expected)
+            for pair in expected:
+                column = weights.reshape(shares.shape)[:, pair]
+                self.assertEqual(column.argmax(), shares[:, pair].argmax())
+                self.assertGreater(column.max(), 1)
+        self.assertFalse(list(prefer_byes(pairs, shares * 0, bias)))
+
+    def test_bye_retries_are_collected_during_streak_trials(self):
+        from solver.matchings import date_trials
+
+        retries = []
+        attempts = date_trials(25, ["stadium"], ["streak"], retries)
+        seen = []
+        for kind, bias in attempts:
+            seen.append((kind, bias))
+            if kind == "streaks":
+                retries.append("late")
+        self.assertEqual(seen[:3], [("initial", None), ("stadiums", "stadium"),
+                                    ("streaks", "streak")])
+        self.assertEqual(seen[6:8], [("random", None), ("byes", "late")])
+        self.assertEqual(seen.count(("random", None)), 5)
+
     def test_compact_matching_layers_preserve_every_marginal(self):
         from itertools import combinations
         import numpy as np
@@ -497,7 +539,7 @@ class SolverTests(unittest.TestCase):
                     patch("solver.matchings.supported_dates", return_value=[1]) as exact:
                 until = monotonic() + 2
                 dates = try_byes(25, [(0, 25)], [set()], {(0, 0), (0, 1)}, until)
-                weights.assert_called_once_with(25, [(0, 25)], [1], until, preferences=())
+                weights.assert_called_once_with(25, [(0, 25)], [1], until, preferences=(), streaks=())
                 if weighted:
                     exact.assert_not_called()
                     self.assertEqual(dates, weighted)

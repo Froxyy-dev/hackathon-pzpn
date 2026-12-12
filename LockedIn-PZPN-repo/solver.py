@@ -992,6 +992,45 @@ def time_budget(data):
     return 9.1 if len(data["teams"]) <= 8 else 55
 
 
+def bye_conflict(data):
+    """K4. Czy każdej kolejce da się przydzielić inny pauzujący klub?"""
+    teams = data["teams"]
+    n = len(teams)
+    # W lustrze ta sama drużyna pauzuje w terminach t i t+n.
+    # Jedno wymaganie wystarczy do wykluczenia danej pauzy.
+    busy = [{} for _ in teams]
+    for pick in data.get("tv_picks", []):
+        t = (pick["round"] - 1) % n
+        for club in pick["teams"]:
+            busy[t].setdefault(club, pick["id"])
+    for rule in data.get("home_required", []):
+        for number in rule["rounds"]:
+            busy[(number - 1) % n].setdefault(rule["team"], rule["id"])
+
+    owner = {}
+
+    def augment(t, rounds, clubs):
+        rounds.add(t)
+        for club in teams:
+            if club in busy[t] or club in clubs:
+                continue
+            clubs.add(club)
+            if club not in owner or augment(owner[club], rounds, clubs):
+                owner[club] = t
+                return True
+        return False
+
+    for t in sorted(range(n), key=lambda r: -len(busy[r])):
+        rounds, clubs = set(), set()
+        if not augment(t, rounds, clubs):
+            # Każdy osiągalny klub ma już swoją kolejkę. Razem z t
+            # jest o jedną kolejkę więcej niż klubów (warunek Halla).
+            # Do dowodu wystarczają blokady wszystkich pozostałych klubów.
+            ids = {busy[r][team] for r in rounds for team in teams if team not in clubs}
+            return sorted(ids)
+    return None
+
+
 def solve(data, seconds=None, on_result=None):
     n = len(data["teams"])
     if seconds is None:
@@ -1015,8 +1054,13 @@ def solve(data, seconds=None, on_result=None):
         mirrored = data.get("legs", 1) == 2
         even_rotation = (data.get("scored") == ["K3"] and n >= 16 and n % 2 == 0
                          and streak >= (3 if mirrored else 2))
-        odd_rotation = (data.get("scored") == ["K4"] and n % 2 == 1
-                        and streak >= (2 if mirrored else 1))
+        odd_league = data.get("scored") == ["K4"] and n % 2 == 1
+        if odd_league:
+            conflict = bye_conflict(data)
+            if conflict:
+                publish({"status": "INFEASIBLE_PROVEN", "conflict": conflict})
+                return result
+        odd_rotation = odd_league and streak >= (2 if mirrored else 1)
         if even_rotation or odd_rotation:
             until = monotonic() + min(seconds * 0.12, 1.5)
             games = rotation(data, until, 0)

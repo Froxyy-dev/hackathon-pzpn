@@ -54,6 +54,10 @@ W [server.py](../server.py) funkcja `suggest_pick` na próbę pomija jeden wybó
 
 ## Etap 2
 
+W ligach nieparzystych ocenianych wyłącznie w K4 przed wyszukiwaniem sprawdzamy konieczny warunek wykonalności. W grafie dwudzielnym po lewej są kolejki pierwszej rundy, po prawej kluby. Krawędź wskazuje możliwą pauzę. Gdy transmisja lub obowiązek gry u siebie wymaga obecności klubu, usuwamy krawędź i zapamiętujemy ID warunku. Rewanż ma te same pauzy, więc wystarczy jedna runda.
+
+Funkcja `bye_conflict` próbuje przydzielić każdej kolejce inny klub, w razie potrzeby przesuwając już wybrane pauzy po ścieżce powiększającej. Jeśli próba się nie uda, osiągalne kolejki mają mniej dostępnych klubów niż wynosi liczba tych kolejek. Z twierdzenia Halla wynika, że nie istnieje przydział pauz, a więc również żaden terminarz. Zwracamy ID blokujące wyjście poza ten zbiór klubów. Wystarczają do dowodu i mogą zawierać nadmiarowe reguły. Dla K19 i K20 pozostaje pełne wyszukiwanie rdzenia. Znalezienie skojarzenia pozwala jedynie przejść do dalszego wyszukiwania.
+
 W K3 program najpierw próbuje przypisać kluby do pozycji w terminarzu kołowym. W kolejce t spotykają się pozycje t+d i t−d modulo długość rundy. Przy parzystej liczbie drużyn pozycja t gra z klubem nieruchomym. W K4 pozycja t pauzuje w obu rundach. Reguły TV i stadionów ograniczają dopuszczalne przypisania. Każdy znaleziony terminarz sprawdza jeszcze `check.py`.
 
 Jeśli w K3 trzeba zastosować pełny model, pierwsza próba ogranicza liczbę przerw osobno dla każdego klubu. Kod sprowadza ustalone role z wiosny do jesieni, odwracając gospodarzy. Następnie dla każdej ustalonej roli oblicza parzystość sumy indeksu kolejki i wskaźnika gry u siebie. Przy idealnej naprzemienności ta wartość jest stała. Każda zmiana między kolejnymi obserwacjami wymusza co najmniej jedną przerwę. Próby jakości dopuszczają co najmniej tyle przerw dla tego klubu. Po niepowodzeniu program wraca do pełnego problemu bez dodatkowych limitów.

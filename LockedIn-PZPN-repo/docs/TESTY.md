@@ -133,3 +133,11 @@ Gdy zmiany TV dotyczą trzech terminów, przegląd w `round_trade` uwzględnia d
 [Porównanie pełnego wywołania solve](../reports/k4-groups.csv) obejmuje 12 syntetycznych lig na każdy rozmiar K4, ziarna 10200–10211 i budżet 4 s. Obie wersje przeszły walidację 36/36. Po ograniczeniu liczby przebiegów presolve i wyłączeniu probing dla K4 mediana spadła z 0,048 do 0,032 s dla 9 klubów, z 0,245 do 0,153 s dla 17 i z 0,840 do 0,489 s dla 25. Czasy dotyczą wywołania wewnątrz procesu, bez importów.
 
 [Porównanie z budżetem 17 s w K23](../reports/k23-full.csv) dotyczy sześciu lig z ziarnami 9900–9902. Nowy model gospodarzy dał wcześniejszy pierwszy wynik w każdej próbie. W tych sześciu porównaniach koszt końcowy obu wersji był identyczny. [Identyfikatory wersji solvera](../reports/versions.csv) zawierają skróty SHA-256 i wyniki lokalnej oceny jawnej.
+
+### K4 i warunek Halla
+
+`python verify_byes.py` porównuje skojarzenie pauz z niezależnym przeglądem permutacji. Obejmuje wszystkie 512 grafów 3×3 oraz 1000 losowych grafów 5×5 z ziarnem 10500. Dla każdej sprzeczności osobno weryfikuje, czy same zgłoszone identyfikatory nadal uniemożliwiają przydział. Dodatkowy test obejmuje trzy kolejki, dwie dostępne drużyny i ograniczenie z rewanżu.
+
+W [sześciu przypadkach wymuszonej podwójnej pauzy](../reports/k4-hall.csv) mierzyliśmy czas od wejścia do solve do pierwszego raportu i do końca wyszukiwania przy budżecie 5 s. Dla 25 klubów poprzednia wersja publikowała pierwszy dowód po około 0,24 s i kończyła redukcję konfliktu po około 3,8 s. Wersja ze skojarzeniem kończyła w czasie poniżej 1 ms. Pomiar nie obejmuje startu procesu i importów. Dla innych rodzajów sprzeczności nadal potrzebny może być CP-SAT.
+
+[Porównanie na ligach wykonalnych](../reports/k4-odd-groups.csv) obejmuje ziarna 10500–10539 i rozmiary 9, 17 i 25. Dla każdego rozmiaru użyto `python stress.py --odd-groups --size 25 --seed 10500 --count 40 --seconds 3 --output out/odd-25.jsonl`, zmieniając rozmiar i nazwę wyjścia. Obie wersje uzyskały 120/120. Serie prowadzono przy różnym obciążeniu, więc czasów nie należy interpretować jako izolowanego kosztu skojarzenia.

@@ -223,3 +223,16 @@ W powtórzeniu cyklu 35000 z budżetem 17 s obie wersje zakończyły z kosztem 1
 `python verify_capacity.py` generuje 1000 zestawów transmisji i zakazów gry u siebie dla 5 klubów. Dla każdego zwróconego dowodu zachowuje tylko wskazane reguły i sprawdza wszystkie 720 układów par wraz z możliwością wyboru gospodarzy. Osobny przypadek dla 9 klubów sprawdza limit par i unikanie podwójnego liczenia transmisji rewanżu.
 
 Ten sam skrypt sprawdza również 300 sprzecznych przypadków z dodatkowymi transmisjami w mniejszej grupie i 300 wykonalnych podzbiorów transmisji dla 17 oraz 25 klubów. W pierwszej serii m klubów wyczerpuje wszystkie swoje pary i pauzy w m kolejkach. W kolejnej zostaje tylko m−1 dostępnych przeciwników. W drugiej serii daty pochodzą z metody kołowej z lustrzanymi rewanżami.
+
+### K23, siódma kolejka
+
+[Porównanie v13 i v14](../reports/k23-seven.csv) obejmuje 25 cykli po sześć kolejek (ziarna 42000–42024) i 25 zestawów po trzy rozłączne zamiany (43000–43024). Obie wersje dostały te same wejścia dla 25 drużyn i po 6 s na wywołanie `solve`. Kolejność wersji zmieniano naprzemiennie. Pomiar lokalny na współdzielonym komputerze, jeden przebieg dla każdej pary. Kolumny s podają czas do pierwszego wyniku bez startu procesu. Pierwszy i ostatni terminarz sprawdzono w obu walidatorach.
+
+Pierwsze koszty były równe w każdej parze. W cyklach suma końcowa zmalała z 724 do 686, a w zamianach z 467 do 441. Łącznie 31 wygranych v14, 19 remisów, zero porażek w tej próbie. W innych warunkach czasowych wyniki mogą się różnić. Serię v14 można odtworzyć poleceniami
+
+```bash
+python stress.py --repair-cycle --cycle-length 6 --size 25 --seconds 6 --seed 42000 --count 25 --output out/cycle-42000.jsonl
+python stress.py --trades 3 --size 25 --seconds 6 --seed 43000 --count 25 --output out/trades-43000.jsonl
+```
+
+Skrypt `python verify_dates.py` porównuje model dat z pełną enumeracją na 240 małych przypadkach. Dla 118 wykonalnych sprawdza dodatkowo ścisłą granicę kosztu przy optimum i o jeden większą. W `python verify_interrupt.py --seed 46000 --count 3` wszystkie 15 plików po przerwaniu procesu zachowało poprawną odpowiedź.

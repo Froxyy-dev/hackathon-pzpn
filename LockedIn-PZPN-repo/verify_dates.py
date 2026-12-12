@@ -68,6 +68,14 @@ def main():
                         home_required=[dict(team=rng.choice(teams), rounds=[rng.choice(rounds)])])
             expected = next((cost for cost, plan in plans if allowed(plan, data)), None)
             feasible += expected is not None
+            if expected is not None:
+                # Limit jest ścisły. Koszt optimum musi się zmieścić dopiero
+                # po zwiększeniu limitu co najmniej o jeden.
+                for delta in (0, 1):
+                    capped = repair_dates(data, set(rounds), monotonic()+1,
+                                          allow_feasible=True, ceiling=expected+delta)
+                    if bool(capped) != bool(delta):
+                        raise RuntimeError((n, i, expected, delta, capped))
             for allow_feasible in (False, True):
                 result = repair_dates(data, set(rounds), monotonic()+1, allow_feasible=allow_feasible)
                 if (result is None) != (expected is None):

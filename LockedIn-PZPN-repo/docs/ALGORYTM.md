@@ -122,3 +122,9 @@ Po dowodzie optymalności terminów procedura `orient_plan` wybiera gospodarzy. 
 Dla sześciu zmienionych kolejek i co najmniej 20 klubów model dat wykorzystuje relaksację liniową CP-SAT. Solver może zwrócić kompletny przydział dat przed udowodnieniem optymalności. Wtedy osobno odczytujemy dolną granicę kosztu z `best_objective_bound`. Koszt znalezionego przydziału może być wyższy.
 
 Po wyborze gospodarzy i walidacji całego sezonu mamy dwie możliwości. Plan o koszcie równym granicy publikujemy od razu. Droższy plan zachowujemy w pamięci na czas pierwszego wyszukiwania obejmującego jednocześnie terminy i gospodarzy. Jeśli otrzymamy droższą propozycję albo skończy się czas tej próby, publikujemy zachowany plan. Ta druga reguła dotyczy również czterech i pięciu kolejek, gdy wybranie gospodarzy kosztuje dodatkowe zmiany. Przed rozpoczęciem szukania w kolejnych terminach mamy już zapisany najlepszy dotychczasowy wynik, o ile znaleziono poprawny plan.
+
+## K23 z dodatkową kolejką
+
+Jeśli nowe transmisje dotyczą sześciu przyszłych kolejek w lidze liczącej co najmniej 20 klubów i mamy poprawną odpowiedź o koszcie B, kolejno dołączamy do tych sześciu po jednej dodatkowej kolejce. W każdej próbie model dat wymaga ściśle mniej niż B przeniesień. To warunek konieczny poprawy, bo każda przeniesiona para kosztuje jedną zmianę, a odwrócenie gospodarzy przy tym samym terminie może tylko zwiększyć koszt.
+
+Każdy przydział dat wymaga jeszcze wyboru gospodarzy. Publikujemy wyłącznie lepszą odpowiedź po walidacji całego sezonu. Limit jednej próby dat wynosi 0,15 s w ramach wspólnego budżetu do 2,3 s. Brak wyniku nie wyklucza lepszej naprawy. Po próbach z siódmą kolejką pozostaje wyszukiwanie obejmujące pozostałe daty.

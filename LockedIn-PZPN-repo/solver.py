@@ -1135,7 +1135,7 @@ def orient_plan(data, plan, until):
                       penalties={"breaks": metrics["breaks"]}, conflict=[])
 
 
-def repair_dates(data, affected, until, *, allow_feasible=False):
+def repair_dates(data, affected, until, *, allow_feasible=False, ceiling=None):
     """Zwróć dolną granicę i pełny przydział dat, jeszcze bez wyboru gospodarzy."""
     rounds = sorted(affected)
     previous = {frozenset((g["home"], g["away"])): g["round"]
@@ -1195,6 +1195,8 @@ def repair_dates(data, affected, until, *, allow_feasible=False):
             for u in rounds:
                 if abs(t-u) < gap:
                     model.add_bool_or([~meetings[a][t], ~meetings[b][u]])
+    if ceiling is not None:
+        model.add(sum(costs) < ceiling)
     model.minimize(sum(costs))
     probe = engine(until-monotonic())
     if allow_feasible:
@@ -1341,6 +1343,18 @@ def repair(data, end, publish):
         for extra in options:
             if monotonic() >= cutoff or best <= 5:
                 break
+            if (len(affected) == 6 and min(affected) > data["played_rounds"]
+                    and best <= len(changes)):
+                # Ogranicz liczbę zmienionych dat kosztem poprawnej odpowiedzi.
+                # Zmiana gospodarza może ten koszt jedynie zwiększyć.
+                dates = repair_dates(data, affected | {extra}, min(cutoff, monotonic()+0.15),
+                                     allow_feasible=True, ceiling=best)
+                if dates and monotonic() < cutoff:
+                    candidate = orient_plan(data, dates[1], cutoff)
+                    if candidate and candidate[0] < best:
+                        best = candidate[0]
+                        publish(candidate[1])
+                continue
             local = model.clone()
             local.add_bool_and([slot for number, slot in outside if number != extra])
             local.add(sum(changes) < best)

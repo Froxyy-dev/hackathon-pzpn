@@ -286,6 +286,64 @@ class SolverTests(unittest.TestCase):
         self.assertEqual(trial[pairs.index((0, 5))], {1, 2, 3, 4})
         self.assertEqual(banned[pairs.index((0, 5))], {1})
 
+    def test_stadium_restart_keeps_preferences_local(self):
+        from unittest.mock import patch
+        import numpy as np
+        from solver.matchings import likely_dates
+
+        pairs = [(0, 1), (2, 3)]
+        first = np.array([2., 1., 1., 1., 1., 1.])
+        second = np.array([1., 1., 1., 1., 1., 0.05])
+        observed = []
+
+        def observe(n, layers, weights):
+            observed.append(weights.copy())
+            q = np.full((n, len(pairs)), 1/n)
+            if len(observed) == 161:
+                q[0] = 1
+            return q.ravel()
+
+        with patch("solver.matchings.matching_marginals", observe), \
+                patch("solver.matchings.monotonic", return_value=0):
+            dates = likely_dates(3, pairs, None, 10, preferences=(first, second))
+        self.assertEqual(dates, [0, 0])
+        np.testing.assert_array_equal(observed[0], np.ones(6))
+        np.testing.assert_array_equal(observed[80], first)
+        np.testing.assert_array_equal(observed[160], second)
+
+    def test_stadium_preferences_fold_return_dates_without_removing_byes(self):
+        from itertools import combinations
+        import numpy as np
+        from solver.matchings import stadium_preferences
+
+        data = case(teams=list("ABCDE"), legs=2, allow_byes=True,
+                    home_forbidden=[dict(team="A", rounds=[6])],
+                    home_required=[dict(team="B", rounds=[6])])
+        pairs = list(combinations(range(6), 2))
+        together, away = [x.reshape(5, -1) for x in stadium_preferences(data, pairs)]
+        self.assertTrue(np.all(together > 0) and np.all(away > 0))
+        self.assertLess(away[0, pairs.index((0, 5))], 1)
+        self.assertEqual(away[0, pairs.index((0, 1))], 1)
+        self.assertGreater(together[0, pairs.index((0, 1))], 1)
+        self.assertTrue(np.all(together[1:] == 1))
+        self.assertTrue(np.all(away[1:] == 1))
+        self.assertEqual(stadium_preferences(case(), pairs), ())
+
+    def test_stadium_preferences_allow_forced_byes_at_closed_stadiums(self):
+        from solver.matchings import restricted_schedule
+        from verify_restricted_dates import add_bye_bans, calendar_union, measure
+
+        data, games = calendar_union(25, 351001, 1)
+        add_bye_bans(data, games, 25)
+        plan = restricted_schedule(data, monotonic()+4)
+        measure(data, plan)
+        for rule in data["home_forbidden"]:
+            day = rule["rounds"][0]
+            self.assertFalse(any(g["round"] == day and rule["team"] in (g["home"], g["away"])
+                                 for g in plan))
+        with self.assertRaises(ValueError):
+            add_bye_bans(case(), [], 1)
+
     def test_large_bye_trial_uses_weights_then_exact_search(self):
         from unittest.mock import patch
         from solver.matchings import try_byes
@@ -297,7 +355,7 @@ class SolverTests(unittest.TestCase):
                     patch("solver.matchings.supported_dates", return_value=[1]) as exact:
                 until = monotonic() + 2
                 dates = try_byes(25, [(0, 25)], [set()], {(0, 0), (0, 1)}, until)
-                weights.assert_called_once_with(25, [(0, 25)], [1], until)
+                weights.assert_called_once_with(25, [(0, 25)], [1], until, preferences=())
                 if weighted:
                     exact.assert_not_called()
                     self.assertEqual(dates, weighted)

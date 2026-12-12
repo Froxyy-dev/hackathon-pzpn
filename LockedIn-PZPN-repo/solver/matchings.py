@@ -162,7 +162,7 @@ def restricted_schedule(data, until):
             trial_end = now + min(5.0, 0.4 * (until - now))
         else:
             trial_end = now + min(8.0, 0.6 * (until - now))
-        dates = try_byes(n, pairs, banned, byes, trial_end)
+        dates = try_byes(n, pairs, banned, byes, trial_end, data=data)
         if dates and monotonic() < trial_end:
             result = finish(dates, trial_end)
             if result:
@@ -187,7 +187,7 @@ def restricted_schedule(data, until):
     return None
 
 
-def likely_dates(n, pairs, layers, until):
+def likely_dates(n, pairs, layers, until, *, preferences=()):
     """Szukaj zgodnych dat przez ważenie skojarzeń, zostawiając czas CP-SAT."""
     import numpy as np
 
@@ -205,11 +205,16 @@ def likely_dates(n, pairs, layers, until):
         long_steps = 250
         attempts = ["initial", "preferred", "preferred", "cyclic"]
 
+    # Pierwsza próba pozostaje neutralna. Następne mogą uwzględnić
+    # dopasowanie ról, zanim zaczniemy wyróżniać pojedyncze daty.
+    attempts[1:1] = ["stadiums"] * len(preferences)
+    preferences = iter(preferences)
     choices = iter(())
     for attempt in attempts + ["random"] * 5:
         if attempt != "initial" and monotonic() >= restart_until:
             return None
-        short = attempt in ("initial", "preferred")
+        short = attempt in ("initial", "preferred", "stadiums")
+        bias = next(preferences) if attempt == "stadiums" else None
         preferred = next(choices, None) if attempt == "preferred" else None
         weights = np.exp(rng.normal(0, 1.25, size)) if attempt == "random" else np.ones(size)
         if preferred is not None:
@@ -224,7 +229,10 @@ def likely_dates(n, pairs, layers, until):
             deadline = until if attempt == "initial" and step < 60 else restart_until
             if monotonic() >= deadline:
                 return None
-            q = matching_marginals(n, layers, weights).reshape(n, -1)
+            # Preferencja dotyczy skojarzenia. W ilorazie poniżej
+            # usuwamy wyłącznie wiadomość od pary, zachowując preferencję.
+            local = weights if bias is None else weights * bias
+            q = matching_marginals(n, layers, local).reshape(n, -1)
             if q.max(axis=0).min() > 0.5:
                 # Dwie pary z tym samym klubem w tej samej kolejce nie mogą
                 # mieć jednocześnie udziału ponad połowę. Sprawdź też pokrycie
@@ -281,7 +289,7 @@ def restrict_stadium_dates(data, blocked):
                 blocked.setdefault(frozenset(pair), set()).add(t)
 
 
-def try_byes(n, pairs, banned, byes, until):
+def try_byes(n, pairs, banned, byes, until, *, data=None):
     """Przetestuj proponowane pauzy bez modyfikowania pełnych list dat."""
     trial = []
     for (i, j), ban in zip(pairs, banned):
@@ -297,7 +305,33 @@ def try_byes(n, pairs, banned, byes, until):
     # W większych ligach najpierw ważymy skojarzenia, bo sam CP-SAT
     # rzadko uzgadnia wszystkie kolejki w czasie tej próby.
     if n > 17:
-        dates = likely_dates(n, pairs, layers, until)
+        preferences = stadium_preferences(data, pairs) if data else ()
+        dates = likely_dates(n, pairs, layers, until, preferences=preferences)
         if dates:
             return dates
     return supported_dates(n, pairs, layers, until)
+
+
+def stadium_preferences(data, pairs):
+    """Dwie próby dla K4. Żadna nie wyklucza legalnej pauzy."""
+    import numpy as np
+
+    if not data.get("home_forbidden"):
+        return ()
+    clubs = {name: i for i, name in enumerate(data["teams"])}
+    n = len(clubs)
+    # Ostatnia kolumna to fikcyjny przeciwnik reprezentujący pauzę.
+    fixed = np.zeros((n, n+1), dtype=bool)
+    for field in ("home_forbidden", "home_required"):
+        for rule in data.get(field, []):
+            for day in rule["rounds"]:
+                fixed[(day-1) % n, clubs[rule["team"]]] = True
+
+    a, b = np.asarray(pairs).T
+    # Wymóg gry u siebie już wykluczył pauzę w restrict_stadium_dates.
+    # Przy zakazie spróbujmy częściej wybrać mecz wyjazdowy.
+    prefer_game = np.where(fixed[:, a] & (b == n), 0.05, 1.0)
+    # Dwie narzucone role w tej samej kolejce są zgodne, bo filtr dat
+    # usunął wcześniej mecze dwóch gospodarzy lub dwóch gości.
+    paired = np.where(fixed[:, a] & fixed[:, b], 2.0, prefer_game)
+    return paired.ravel(), prefer_game.ravel()

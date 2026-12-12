@@ -101,6 +101,19 @@ def finish(names, games, legs, rules, rng, roles):
     return data, games
 
 
+def add_bye_bans(data, games, count):
+    """Zamknij stadion pauzującego klubu w pierwszych count kolejkach."""
+    teams = data["teams"]
+    if len(teams) % 2 == 0 or not 1 <= count <= len(teams):
+        raise ValueError("Potrzebna jest nieparzysta liga i liczba kolejek od 1 do n.")
+    played = {(g["round"], g[role]) for g in games for role in ("home", "away")}
+    rules = data.setdefault("home_forbidden", [])
+    for t in range(1, count+1):
+        team = next(a for a in teams if (t, a) not in played)
+        rules.append(dict(id=f"bye{t}", team=team, rounds=[t]))
+    measure(data, games)
+
+
 if __name__ == "__main__":
     from solver import solve
     cli = ArgumentParser(description=__doc__)
@@ -117,9 +130,13 @@ if __name__ == "__main__":
                      help="Losuj liczbę dostępnych kolejek od --width do --max-width")
     cli.add_argument("--roles", type=int, default=0,
                      help="Ile wymagań i ile zakazów gry u siebie dodać do sezonu")
+    cli.add_argument("--bye-bans", type=int, default=0,
+                     help="Zamknij stadion pauzującego klubu w tylu pierwszych kolejkach")
     cli.add_argument("--feed", action="store_true")
     cli.add_argument("--save-input", help="Zapisz samo wejście JSON dla --count 1")
     args = cli.parse_args()
+    if not 0 <= args.bye_bans <= args.teams or (args.bye_bans and args.teams % 2 == 0):
+        cli.error("--bye-bans wymaga ligi z pauzami i liczby od 0 do n")
     if args.save_input and args.count != 1:
         cli.error("--save-input wymaga --count 1")
     if args.teams % 2 == 0 and args.feed:
@@ -154,6 +171,10 @@ if __name__ == "__main__":
             label = f"{width}-{args.max_width}" if args.max_width else str(width)
             family = "restricted_dates" if args.width is None else f"restricted_dates_{label}"
             description = f"Liczba dostępnych kolejek na parę w pierwszej rundzie wynosi {label}."
+        if args.bye_bans:
+            add_bye_bans(data, games, args.bye_bans)
+            family += f"_bye_bans_{args.bye_bans}"
+            description += f" Zamknięto stadiony podczas {args.bye_bans} pauz."
         if args.save_input:
             import json
             from pathlib import Path

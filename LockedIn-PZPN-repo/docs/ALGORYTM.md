@@ -188,7 +188,7 @@ Dla $k=4$ klub mający czterech dozwolonych rywali w danej kolejce wykorzystuje 
 
 Jeżeli A i B mogą zagrać w trzech terminach, do czterech planów brakuje jednego wystąpienia tego meczu. Gdy oba kluby mają wspólne wolne miejsce tylko w kolejce 7, zajmujemy je dla powtórki. To może rozstrzygnąć kolejną parę. Kończymy, gdy żaden kolejny wybór nie wynika z tej reguły. Dopuszczamy niepełne pokrycie. Niektóre miejsca mogą pozostać wolne.
 
-[Próba z proponowanymi pauzami](../solver/matchings.py#L284) pozwala pauzować tylko w miejscach, które pozostały wolne. Przed wyborem planu uwzględniamy transmisje i zakazy stadionowe. Każdy wynik wymaga doboru gospodarzy i walidacji. Po niepowodzeniu przywracamy wszystkie legalne daty. Wykluczenia w tej próbie nie służą do dowodzenia sprzeczności.
+[Próba z proponowanymi pauzami](../solver/matchings.py#L292) pozwala pauzować tylko w miejscach, które pozostały wolne. Przed wyborem planu uwzględniamy transmisje i zakazy stadionowe. Każdy wynik wymaga doboru gospodarzy i walidacji. Po niepowodzeniu przywracamy wszystkie legalne daty. Wykluczenia w tej próbie nie służą do dowodzenia sprzeczności.
 
 Próbę wykonujemy dla nieparzystych lig do 25 klubów, przy $3 \le k \le 5$ i ponad sekundzie zapasu. Budżet liczymy od czasu pozostałego na wybór terminów.
 
@@ -201,11 +201,13 @@ Próbę wykonujemy dla nieparzystych lig do 25 klubów, przy $3 \le k \le 5$ i p
 
 ### Wybór dat meczów
 
-Przy budowaniu list terminów [restrict_stadium_dates](../solver/matchings.py#L255) łączy ograniczenia z obu rund. Jeżeli w kolejce 1 klub A musi grać u siebie, a B nie może grać u siebie w lustrzanym rewanżu, A i B nie mogą się wtedy spotkać. Oba kluby musiałyby być gospodarzami jesienią. A nie może też pauzować. B może pauzować, bo zakaz gry u siebie nie wymaga rozegrania meczu.
+Przy budowaniu list terminów [restrict_stadium_dates](../solver/matchings.py#L263) łączy ograniczenia z obu rund. Jeżeli w kolejce 1 klub A musi grać u siebie, a B nie może grać u siebie w lustrzanym rewanżu, A i B nie mogą się wtedy spotkać. Oba kluby musiałyby być gospodarzami jesienią. A nie może też pauzować. B może pauzować, bo zakaz gry u siebie nie wymaga rozegrania meczu.
 
 Po tych wykluczeniach liczymy średnią liczbę dostępnych terminów na parę, pomijając pauzy. Przy średniej do pięciu sprawdzamy skojarzenia. Gdy obowiązują tylko wymagania i zakazy gry u siebie, transmisje lub zakazy terminów spotkań, przeznaczamy na tę metodę do 78% pozostałego czasu. Dodatkowe reguły bezpieczeństwa albo odstępu między meczami wymagają zachowania większej części czasu na pełny model. Wtedy próba dostaje do 30% czasu i najwyżej dwie sekundy.
 
-W [likely_dates](../solver/matchings.py#L190) zaczynamy od 80 kroków z równymi wagami początkowymi. W lidze z 25 klubami następną próbą jest do 450 kroków z cyklicznie zmienianym tłumieniem. Dopiero potem wyróżniamy pojedyncze daty. Na wszystkie próby z wagami przeznaczamy do 80% czasu pozostałego po budowie grafu skojarzeń, najwyżej 9 s. W mniejszych ligach próby z wyróżnionymi datami są wcześniej, długie przebiegi mają do 250 kroków, a budżet wynosi 16% i najwyżej 1,8 s. W obu wariantach pierwsze 60 kroków może korzystać z całego czasu metody skojarzeń. Pozostały czas wykorzystuje CP-SAT.
+W [likely_dates](../solver/matchings.py#L190) zaczynamy od 80 kroków z równymi wagami początkowymi. Przy proponowanych pauzach dla lig 19–25 klubów z zakazami gry u siebie możemy następnie wykonać dwie próby po maksymalnie 80 kroków. [Preferencje stadionowe](../solver/matchings.py#L315) zmniejszają wagę pauzy w dniu zamknięcia stadionu do 0,05. W pierwszej z tych prób dodatkowo podwajamy wagę meczu, w którym oba kluby mają już określone role. Przykładowo A musi grać w domu, a B ma zamknięty stadion. Dopuszczalny mecz A–B otrzymuje wagę 2, pauza B wagę 0,05. Żadna z tych liczb nie zmienia reguł walidacji. [Pomiary](../reports/k4-v66.md) obejmują też zamknięcia stadionów podczas pauz.
+
+W lidze z 25 klubami kolejna próba obejmuje do 450 kroków z cyklicznie zmienianym tłumieniem. Dopiero potem wyróżniamy pojedyncze daty. Na wszystkie próby z wagami przeznaczamy do 80% czasu pozostałego po budowie grafu skojarzeń, najwyżej 9 s. W mniejszych ligach próby z wyróżnionymi datami są wcześniej, długie przebiegi mają do 250 kroków, a budżet wynosi 16% i najwyżej 1,8 s. W obu wariantach pierwsze 60 kroków może korzystać z całego czasu metody skojarzeń. Pozostały czas wykorzystuje CP-SAT.
 
 W [matching_support](../solver/matching_dp.py#L90) liczba ścieżek z korzenia do liścia daje liczbę skojarzeń danej kolejki. Każdy licznik wystąpień meczu lub dwóch meczów jest co najwyżej tak duży. Możemy więc zapisać wiele liczników w jednej liczbie całkowitej, rezerwując dla każdego tyle bitów, ile potrzeba do zapisania największej liczby skojarzeń. [Przykład i pomiary](../reports/k4-v55.md) pokazują, dlaczego operacje na całych wierszach zachowują dokładne wyniki.
 

@@ -17,7 +17,7 @@ def verify(n, seed):
     data = instance(n, seed)
     published = []
     start = monotonic()
-    with patch("solver.Season", side_effect=AssertionError("Pełny model przed publikacją")):
+    with patch("solver.planning.Season", side_effect=AssertionError("Pełny model przed publikacją")):
         result = solve(data, 1, published.append)
     elapsed = monotonic() - start
     assert published == [result] and result["status"] == "FEASIBLE", (seed, n, result)

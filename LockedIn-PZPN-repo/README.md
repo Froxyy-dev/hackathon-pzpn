@@ -18,15 +18,15 @@ W etapie 2 solver minimalizuje przerwy (K3), uwzględnia pauzy (K4) i naprawia t
 
 ## Jak czytać kod solvera
 
-Zacznij od [`solve()`](solver.py#L49). Funkcja zwraca ostatnią zapisaną odpowiedź. Kiedy znajdzie się lepszy plan, `on_result` pozwala go od razu zapisać. Wystarczą dwa pliki wykonawcze, [solver.py](solver.py) i [check.py](check.py).
+Zacznij od [`solve()`](solver/planning.py#L19). Funkcja zwraca ostatnią zapisaną odpowiedź. Kiedy znajdzie się lepszy plan, `on_result` pozwala go od razu zapisać. [Mapa pakietu](solver/README.md) opisuje moduły i zmienne modelu.
 
 | Pytanie | Gdzie zajrzeć |
 |---|---|
-| Jak para klubów dostaje termin i gospodarza? | [`Season`](solver.py#L248) buduje zmienne, [`add_inputs`](solver.py#L307) dodaje wymagania z JSON. |
-| Co dzieje się po nieudanej próbie? | [`schedule_season`](solver.py#L74) przechodzi od konstrukcji do pełnego modelu. [`hard_search`](solver.py#L380) sprawdza wykonalność i redukuje konflikt. |
-| Jak minimalizujemy serie dom–dom i wyjazd–wyjazd w K3? | [`solve_k3`](solver.py#L200) wybiera pierwszy limit przerw. [`Quality.consider`](solver.py#L448) sprawdza, czy nowy wynik jest lepszy. |
-| Jak przydzielamy pauzy w K4? | [`restricted_schedule`](solver.py#L2282) traktuje pauzę jako mecz z dodatkowym klubem. Pełny model ma osobne zmienne pauz. |
-| Jak chronimy rozegrane mecze w K23? | [`repair`](solver.py#L1954) zamraża historię i liczy zmiany w przyszłych kolejkach. |
+| Jak para klubów dostaje termin i gospodarza? | [`Season`](solver/model.py#L10) buduje zmienne, [`add_inputs`](solver/model.py#L69) dodaje wymagania z JSON. |
+| Co dzieje się po nieudanej próbie? | [`schedule_season`](solver/planning.py#L44) przechodzi od konstrukcji do pełnego modelu. [`hard_search`](solver/model.py#L142) sprawdza wykonalność i redukuje konflikt. |
+| Jak minimalizujemy serie dom–dom i wyjazd–wyjazd w K3? | [`solve_k3`](solver/planning.py#L170) wybiera pierwszy limit przerw. [`Quality.consider`](solver/quality.py#L29) sprawdza, czy nowy wynik jest lepszy. |
+| Jak przydzielamy pauzy w K4? | [`restricted_schedule`](solver/matchings.py#L169) traktuje pauzę jako mecz z dodatkowym klubem. Pełny model ma osobne zmienne pauz. |
+| Jak chronimy rozegrane mecze w K23? | [`repair`](solver/repairs.py#L272) zamraża historię i liczy zmiany w przyszłych kolejkach. |
 
 [Opis modelu z przykładem transmisji TV](docs/ALGORYTM.md) · [Weryfikacja i ograniczenia wyników](docs/TESTY.md)
 
@@ -100,7 +100,7 @@ Weryfikacja pojedynczej odpowiedzi oryginalnym programem jury z katalogu główn
 
 ## Docker
 
-Obraz zawiera zależności oraz `solver.py` i `check.py`. Katalogi z odpowiedziami i narzędzia sieciowe są wyłączone z kontekstu budowania. Przykład dla Linuksa wymaga zapisu w katalogu wyjściowym dla UID 10000. Polecenie `setfacl` pochodzi z pakietu `acl`.
+Obraz zawiera zależności, pakiet `solver/` i pliki `solver.py` oraz `check.py`. Katalogi z odpowiedziami i narzędzia sieciowe są wyłączone z kontekstu budowania. Przykład dla Linuksa wymaga zapisu w katalogu wyjściowym dla UID 10000. Polecenie `setfacl` pochodzi z pakietu `acl`.
 
 ```bash
 docker build -t kolejka .
@@ -119,7 +119,7 @@ Podstawowy budżet CLI wraz z importami wynosi 9,1 s dla maksymalnie ośmiu dru�
 | Ścieżka | Rola |
 |---|---|
 | [KONTEKST.md](KONTEKST.md) | Stan prac, decyzje, zakres i pomysły na kolejne iteracje |
-| [solver.py](solver.py), [check.py](check.py) | Model CP-SAT, dowodzenie sprzeczności, niezależna kontrola terminarzy |
+| [solver/](solver/), [check.py](check.py) | Model CP-SAT, dowodzenie sprzeczności, niezależna kontrola terminarzy |
 | [web/](web/), [server.py](server.py), [index.html](index.html) | Lokalny panel operatora, sugestie korekt i CSV |
 | `pzpn2026/` | Oryginalny pakiet PZPN po rozpakowaniu, w tym indeks testów |
 | [reports/](reports/), `results/` | Raporty i lokalnie wygenerowane wyniki |

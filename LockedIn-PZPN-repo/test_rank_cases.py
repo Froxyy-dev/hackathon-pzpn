@@ -11,6 +11,36 @@ import rank_cases as rank
 
 
 class RankingTest(unittest.TestCase):
+    def test_module_changes_invalidate_solver_cache(self):
+        with TemporaryDirectory() as tmp, patch.object(rank, "ROOT", Path(tmp)):
+            root = Path(tmp)
+            (root / "solver").mkdir()
+            for name in ("solver.py", "check.py", "solver/__init__.py", "solver/model.py"):
+                (root / name).write_text("# baseline")
+            digest, files = rank.sources(False)
+            self.assertIn("solver/model.py", files)
+            (root / "solver/model.py").write_text("# changed")
+            self.assertNotEqual(digest, rank.sources(False)[0])
+
+    def test_isolated_solver_entry_points(self):
+        import subprocess
+        import sys
+
+        _, files = rank.sources(False)
+        with TemporaryDirectory() as tmp:
+            work = Path(tmp)
+            for name, raw in files.items():
+                target = work / name
+                target.parent.mkdir(exist_ok=True)
+                target.write_bytes(raw)
+            (work / "input.json").write_text(json.dumps({"teams": list("ABCDEFG")}))
+            for args in (["solver.py"], ["-m", "solver"]):
+                output = work / "out.json"
+                subprocess.run([sys.executable, "-E", "-B", *args, "--input", "input.json",
+                                "--output", output.name], cwd=work, timeout=15, check=True)
+                self.assertEqual(json.loads(output.read_text())["status"], "INVALID_INPUT")
+                output.unlink()
+
     def test_round_robin(self):
         rows = [dict(id=str(i), score=100-i, family=f) for i, f in enumerate("aabacc")]
         ranked = rank.ranking(rows[::-1])

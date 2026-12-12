@@ -1,6 +1,6 @@
 # Model terminarza
 
-W [solver.py](../solver.py) funkcja `solve(data, seconds, on_result)` wybiera sposób pracy. Przy zmianach w trakcie sezonu wywołuje `repair`. Przy układaniu nowego sezonu wywołuje `schedule_season`. Program zaczyna od statusu `UNKNOWN`. Po znalezieniu rozwiązania sprawdza je w [check.py](../check.py) i przekazuje do zapisu.
+W [planning.py](../solver/planning.py) funkcja `solve(data, seconds, on_result)` wybiera sposób pracy. Przy zmianach w trakcie sezonu wywołuje `repair`. Przy układaniu nowego sezonu wywołuje `schedule_season`. Program zaczyna od statusu `UNKNOWN`. Po znalezieniu rozwiązania sprawdza je w [check.py](../check.py) i przekazuje do zapisu.
 
 ## Przykład od danych do modelu CP-SAT
 
@@ -10,7 +10,7 @@ Załóżmy, że A i B to pierwsze dwa kluby na liście, a transmisja wymaga, że
 {"id": "TV1", "teams": ["A", "B"], "round": 3, "home": "A"}
 ```
 
-[Season.add_inputs](../solver.py#L307) zamienia nazwy na indeksy, a numer kolejki z pliku na indeks liczony od zera. Poniżej ten sam wpis po podstawieniu wartości. Każda zmienna logiczna ma wartość 0 albo 1.
+[Season.add_inputs](../solver/model.py#L69) zamienia nazwy na indeksy, a numer kolejki z pliku na indeks liczony od zera. Poniżej ten sam wpis po podstawieniu wartości. Każda zmienna logiczna ma wartość 0 albo 1.
 
 ```python
 enabled = season.gates["TV1"]

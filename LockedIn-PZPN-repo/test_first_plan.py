@@ -18,7 +18,7 @@ class FirstPlanTest(unittest.TestCase):
                 raise Published
 
             for budget in (3,18.5):
-                with self.subTest(seed=seed, budget=budget), patch("solver.Season") as model:
+                with self.subTest(seed=seed, budget=budget), patch("solver.planning.Season") as model:
                     with self.assertRaises(Published):
                         solve(data,budget,capture)
                     model.assert_not_called()

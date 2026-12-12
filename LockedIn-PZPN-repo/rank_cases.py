@@ -50,7 +50,16 @@ def sources(old):
         return (ROOT / name).read_bytes()
 
     files = {name: read(name) for name in ("solver.py", "check.py")}
-    digest = sha256(b"\0".join(files.values())).hexdigest()
+    if old:
+        # Zachowaj klucz historycznego pomiaru jednoplikowego solvera v1.
+        digest = sha256(b"\0".join(files.values())).hexdigest()
+    else:
+        for path in sorted((ROOT / "solver").glob("*.py")):
+            name = path.relative_to(ROOT).as_posix()
+            files[name] = read(name)
+        # Zmiana treści lub nazwy dowolnego modułu unieważnia pomiar.
+        digest = sha256(b"\0".join(name.encode() + b"\0" + raw
+                                  for name, raw in files.items())).hexdigest()
     return digest, files
 
 
@@ -73,6 +82,7 @@ def measure(code, raw, limit, full):
     with tempfile.TemporaryDirectory(dir=CACHE) as folder:
         work = Path(folder)
         for name, content in files.items():
+            (work / name).parent.mkdir(exist_ok=True)
             (work / name).write_bytes(content)
         (work / "input.json").write_bytes(raw)
         output = work / "output.json"

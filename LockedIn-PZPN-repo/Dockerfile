@@ -4,5 +4,6 @@ WORKDIR /app
 COPY requirements.txt ./
 RUN pip install --no-cache-dir -r requirements.txt
 COPY solver.py check.py ./
+COPY solver/*.py ./solver/
 USER 10000:10000
 ENTRYPOINT ["python", "/app/solver.py"]

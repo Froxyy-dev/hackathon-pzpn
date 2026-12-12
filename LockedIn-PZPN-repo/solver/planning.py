@@ -1,0 +1,221 @@
+# SPDX-License-Identifier: MIT
+"""Wybór trybu, pierwsza konstrukcja i kolejność prób optymalizacji."""
+from time import monotonic
+
+from ortools.sat.python import cp_model as cp
+
+from check import validate
+
+from .circle import permuted_circle, rotation, sparse_circle
+from .conflicts import bye_conflict, group_conflict, opponent_conflict, overfull_conflict
+from .groups import group_from_roles, split_schedule
+from .matchings import restricted_schedule
+from .model import HARD, Season, hard_search
+from .orientation import orient_dates
+from .quality import Quality
+from .repairs import repair
+
+
+def solve(data, seconds=None, on_result=None):
+    """Rozwiąż jedno zadanie. Każdy zapis przez on_result może być ostatnim."""
+    if seconds is None:
+        seconds = time_budget(data)
+    end = monotonic() + seconds
+    result = {"status": "UNKNOWN"}
+
+    def publish(answer):
+        nonlocal result
+        result = answer
+        if on_result:
+            on_result(answer)
+
+    if len(data["teams"]) % 2 and not data.get("allow_byes", False):
+        publish({"status": "INVALID_INPUT",
+                 "reason": "Nieparzysta liczba drużyn wymaga allow_byes=true (H1)."})
+    elif seconds > 0:
+        if data.get("mode") == "in_season":
+            if data.get("previous_schedule") and data.get("legs", 1) == 1:
+                repair(data, end, publish)
+        else:
+            schedule_season(data, end, seconds, publish)
+    return result
+
+
+def schedule_season(data, end, seconds, publish):
+    """Od szybkich dowodów i konstrukcji do pełnego modelu terminarza."""
+    scored = data.get("scored")
+    odd = len(data["teams"]) % 2 == 1
+    blocks = []
+    initial = None
+    strategy = None
+
+    if scored == ["K3"] or (scored == ["K4"] and odd):
+        conflict = structural_conflict(data, blocks)
+        if conflict:
+            publish({"status": "INFEASIBLE_PROVEN", "conflict": conflict})
+            return
+
+        initial, strategy = construct_schedule(data, blocks, end, seconds)
+        if initial:
+            cost = publish_schedule(data, initial, publish)
+            if scored == ["K4"] or strategy == "rotation":
+                return
+            minimum = (len(data["teams"]) - 2) * (3 if data.get("legs") == 2 else 1)
+            if strategy == "sparse_circle" and cost == minimum:
+                return
+            if strategy in ("sparse_circle", "permuted_circle") and end - monotonic() > 0.2:
+                initial = improve_hosts(data, initial, cost, end, publish)
+            if end - monotonic() <= 2:
+                return
+
+    season = Season(data)
+    if season.scored == {"K3"} and not odd and (initial or end - monotonic() > 2):
+        if solve_k3(season, initial, strategy, end, publish):
+            return
+        # Próby z limitem przerw włączyły reguły na stałe. Odtwórz model
+        # z przełącznikami, aby móc wskazać identyfikatory konfliktu.
+        season = Season(data)
+
+    games = hard_search(season, end, publish)
+    if games is not None:
+        quality = Quality(season, publish)
+        quality.consider(games)
+        quality.improve(end)
+
+
+def structural_conflict(data, blocks):
+    """Zwróć identyfikatory sprzecznych reguł lub zapamiętaj możliwe podziały ligi."""
+    if data.get("scored") == ["K4"]:
+        conflict = bye_conflict(data) or group_conflict(data)
+        if conflict:
+            return conflict
+    return opponent_conflict(data) or overfull_conflict(data, blocks)
+
+
+def construct_schedule(data, blocks, end, seconds):
+    """Zwróć pierwszy plan i nazwę konstrukcji. Brak planu uruchamia pełny model."""
+    n = len(data["teams"])
+    streak = data.get("max_streak", 3)
+    mirrored = data.get("legs", 1) == 2
+    large_k3 = data.get("scored") == ["K3"] and n >= 16 and n % 2 == 0
+    odd_k4 = data.get("scored") == ["K4"] and n % 2 == 1
+    even_rotation = large_k3 and streak >= (3 if mirrored else 2)
+    odd_rotation = odd_k4 and streak >= (2 if mirrored else 1)
+
+    if odd_k4 and data.get("forbidden_match") and end - monotonic() > 0.3:
+        # Przy dodatkowych ograniczeniach zostaw więcej czasu na pełny model.
+        dates_only = not any(data.get(k) for k in HARD if k not in ("tv_picks", "forbidden_match"))
+        now = monotonic()
+        remaining = end - now
+        budget = 0.78 * remaining if dates_only else min(2.0, 0.3 * remaining)
+        games = restricted_schedule(data, now + budget)
+        if games:
+            return games, "restricted_dates"
+
+    if blocks:
+        games = split_schedule(data, *blocks[0], min(end, monotonic() + 0.25))
+        if games:
+            return games, "groups"
+
+    if even_rotation:
+        games = sparse_circle(data, min(end, monotonic() + min(0.1, seconds * 0.04)))
+        if games:
+            return games, "sparse_circle"
+
+    if even_rotation or odd_rotation:
+        until = monotonic() + min(seconds * 0.12, 1.5)
+        games = rotation(data, until, 0)
+        if even_rotation and not games and monotonic() < until:
+            games = rotation(data, until, 1)
+        if games:
+            return games, "rotation"
+
+    many_fixed = data.get("separated_matches") or len(data.get("tv_picks", [])) >= n
+    if (odd_k4 or even_rotation) and n >= 9 and many_fixed and end - monotonic() > 0.1:
+        candidate = group_from_roles(data)
+        if candidate and candidate not in blocks[:1]:
+            games = split_schedule(data, *candidate, min(end, monotonic() + 0.25))
+            if games:
+                return games, "groups"
+
+    if large_k3 and end - monotonic() > 0.3:
+        games = permuted_circle(data, min(end, monotonic() + 0.25))
+        if games:
+            return games, "permuted_circle"
+    return None, None
+
+
+def publish_schedule(data, games, publish):
+    """Sprawdź terminarz poza modelem i zapisz rzeczywisty koszt."""
+    cost = validate(data, games)["breaks"]
+    publish(dict(status="FEASIBLE", matches=games, penalties={"breaks": cost}, conflict=[]))
+    return cost
+
+
+def improve_hosts(data, games, cost, end, publish):
+    """Przy zachowanych datach akceptuj tylko poprawne zmiany zmniejszające koszt."""
+    other = orient_dates(data, games, min(end, monotonic() + 0.6), minimize_breaks=True)
+    if not other:
+        return games
+    try:
+        improved = validate(data, other)["breaks"]
+    except ValueError:
+        return games
+    if improved >= cost:
+        return games
+    publish(dict(status="FEASIBLE", matches=other, penalties={"breaks": improved}, conflict=[]))
+    return other
+
+
+def solve_k3(season, initial, strategy, end, publish):
+    """Próbuj kolejnych pułapów przerw. False oznacza potrzebę pełnego wyszukiwania."""
+    quality = Quality(season, publish)
+    if initial:
+        quality.consider(initial, published=True)
+
+    # Transmisje tej samej pary w obu rundach liczymy raz.
+    picks = season.d.get("tv_picks", [])
+    fixed = {frozenset(p["teams"]) for p in picks}
+    remaining = end - monotonic()
+    if remaining > 2 and 3 * len(fixed) >= 2 * len(season.pairs):
+        status = quality.dense_start(monotonic() + min(4.5, 0.32 * remaining))
+        if status == cp.OPTIMAL:
+            return True
+        if status == cp.FEASIBLE:
+            quality.improve(end)
+            return True
+        remaining = end - monotonic()
+
+    if not initial and season.n >= 16 and len(fixed) < 3 * season.n and remaining > 5:
+        started = quality.paired_start(min(end - 3, monotonic() + 1.45))
+        if not started and quality.prepared and end - monotonic() > 7:
+            started = quality.paired_start(monotonic() + 1.25, relaxed=True)
+        if started:
+            quality.improve(end)
+            return True
+        remaining = end - monotonic()
+
+    # Najpierw spróbuj ograniczyć przerwy każdej drużyny. Gdy mamy już
+    # opublikowany plan, możemy poświęcić więcej czasu na ciasny limit.
+    cap = 4.6 if strategy == "sparse_circle" else 2.6
+    until = monotonic() + min(cap, 0.45 * remaining)
+    found = quality.bounded_start(until, short_budget=remaining < 7)
+    if not found and not initial:
+        remaining = end - monotonic()
+        if season.n >= 16 and remaining > 3:
+            found = quality.forced_start(monotonic() + min(1.55, 0.28 * remaining))
+        if not found and len(picks) >= 3 * season.n and end - monotonic() > 1.6:
+            found = quality.open_start(monotonic() + min(1.25, 0.255 * (end - monotonic())))
+    if not found and not initial:
+        return False
+    quality.improve(end)
+    return True
+
+
+def time_budget(data):
+    scored = data.get("scored", [])
+    if data.get("mode") == "in_season" or "K23" in scored:
+        return 17.0
+    if {"K3", "K4"}.intersection(scored):
+        return 18.5
+    return 9.1 if len(data["teams"]) <= 8 else 55

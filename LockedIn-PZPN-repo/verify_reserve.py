@@ -4,6 +4,7 @@ from time import monotonic
 from unittest.mock import patch
 
 import solver
+from solver import repairs
 from stress import measure, repair_cycle
 
 
@@ -20,7 +21,7 @@ def verify(seed):
         probe.parameters.stop_after_first_solution = True
         return probe
 
-    with patch.object(solver, "engine", stop_after_first):
+    with patch.object(repairs, "engine", stop_after_first):
         lower, plan = solver.repair_dates(data, affected, monotonic()+2, allow_feasible=True)
     moved = sum(t != previous[frozenset((a, b))] for a, b, t in plan)
     if lower > min(moved, measure(data, witness)):
@@ -37,9 +38,9 @@ def verify(seed):
     # Odtwarzamy rzeczywiste wyniki obu małych modeli. Dalsze próby
     # CP-SAT mają zerowy budżet, więc nie mogą dać własnej odpowiedzi.
     answers = []
-    with (patch.object(solver, "repair_dates", return_value=(lower, plan)),
-          patch.object(solver, "orient_plan", return_value=ready),
-          patch.object(solver, "engine", expired)):
+    with (patch.object(repairs, "repair_dates", return_value=(lower, plan)),
+          patch.object(repairs, "orient_plan", return_value=ready),
+          patch.object(repairs, "engine", expired)):
         result = solver.solve(data, 6, answers.append)
     if answers != [result] or measure(data, result["matches"]) != ready[0]:
         raise RuntimeError("Utracono plan po przekroczeniu czasu")

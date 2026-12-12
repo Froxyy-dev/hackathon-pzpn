@@ -2,4 +2,7 @@
 !Dockerfile
 !requirements.txt
 !solver.py
+!solver/
+solver/*
+!solver/*.py
 !check.py

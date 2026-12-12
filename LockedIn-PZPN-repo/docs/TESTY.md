@@ -2,7 +2,7 @@
 
 ## Bieżące rozwiązanie
 
-Wersja v42 uzyskała **45/45 poprawnych odpowiedzi i 195/195 punktów** w lokalnej ocenie jawnego pakietu etapu 2. Wynik dotyczy testów automatycznych. Testy ukryte i ocena jury pozostają osobne. [Historia wersji](../reports/versions.csv) zawiera skrót pliku solvera i wynik każdego pełnego przebiegu.
+Wersja v43 uzyskała **45/45 poprawnych odpowiedzi i 195/195 punktów** w lokalnej ocenie jawnego pakietu etapu 2. Wynik dotyczy testów automatycznych. Testy ukryte i ocena jury pozostają osobne. [Historia wersji](../reports/versions.csv) zawiera skróty SHA-256 i wyniki pełnych przebiegów. Do v42 skrót obejmował plik `solver.py`. Od v43 funkcja `rank_cases.sources(False)` liczy go z nazw i treści programu startowego, walidatora `check.py` i wszystkich modułów pakietu.
 
 | Co sprawdzić | Jak odtworzyć |
 |---|---|
@@ -15,6 +15,16 @@ Wersja v42 uzyskała **45/45 poprawnych odpowiedzi i 195/195 punktów** w lokaln
 Do odtworzenia testów potrzebne są zależności projektu i lokalny pakiet organizatora z walidatorem. Instrukcja jest w [README](../README.md). Czas uruchomienia interpretera wliczamy do pomiarów programu w `batch.py`. Generatory powyżej mierzą wywołanie funkcji solvera lub sprawdzają reguły bez wyszukiwania.
 
 Przy podziale funkcji `solve` w v42 porównaliśmy zapis modeli CP-SAT z v41 przed i po `Quality.prepare`. Dla 45 jawnych wejść oraz po 12 syntetycznych z K3, K4 i K23 modele klasy `Season` były identyczne. Ten test sprawdza model bazowy i przygotowanie do optymalizacji. Kolejność uruchamiania prób i obsługę limitów sprawdzamy osobno w [testach solvera](../test_solver.py).
+
+### Czas do pierwszego zapisu
+
+[Pomiar v43](../reports/timing-v43.csv) obejmuje funkcję `solve` bez startu interpretera. `first_s` mierzy czas do przekazania pierwszego poprawnego rozwiązania, a `total_s` czas całej funkcji. Różnica obejmuje dalsze szukanie oraz próby dowiedzenia optymalności. W K3, K5 i L5 koszt oznacza przerwy, w K23 liczbę zmienionych meczów. W K4 podajemy liczbę przerw informacyjnie. `validate_ms` to mediana 25 wywołań `check.validate` na gotowym planie, już po zakończeniu solvera. Obciążenie procesora wpływa na wyniki.
+
+```bash
+python profile_solver.py pzpn2026/tests/K3/*.input.json pzpn2026/tests/K4/*.input.json pzpn2026/tests/K23/*.input.json pzpn2026/tests/K5/*.input.json pzpn2026/tests/L5/*.input.json
+```
+
+Po podziale pliku na moduły porównaliśmy drzewa składniowe wszystkich 51 przeniesionych funkcji i klas z v42. Definicje pozostały identyczne. Dodatkowo sprawdziliśmy 85 testów jednostkowych, 150 małych lig przez pełny przegląd i 60 uruchomień w świeżym katalogu przez `python verify_fresh.py --seed 177000`.
 
 ### Co pozostaje trudne
 
@@ -35,9 +45,9 @@ W K4 istnieją wykonalne ligi z wąskimi listami terminów, dla których solver 
 
 ## Dlaczego wynik nie zależy od wzorców jury
 
-1. `solver.py` odczytuje plik przekazany jako `--input`. `check.py` korzysta z danych oraz znalezionego terminarza. Zawartość obrazu wykonawczego kontrolują [Dockerfile](../Dockerfile) i [.dockerignore](../.dockerignore).
+1. `solver/cli.py` odczytuje plik przekazany jako `--input`. `check.py` korzysta z danych oraz znalezionego terminarza. Zawartość obrazu wykonawczego kontrolują [Dockerfile](../Dockerfile) i [.dockerignore](../.dockerignore).
 2. `batch.py` wybiera wyłącznie `*.input.json` w katalogu testów PZPN. Każdy proces dostaje jeden plik z danymi. Dopiero `score_public.py` czyta `*.expected.json` i używa walidatora do oceny gotowych wyników. W teście permutacji odpowiedź wzorcowa również trafia do walidatora po wywołaniu solvera.
-3. `verify_fresh.py` generuje terminarz metodą kołową. Ustala transmisje jednej pełnej kolejki. W drugim przypadku przesuwa dokładnie jedną transmisję na inny termin tej samej rundy. Dwie pozostałe drużyny nadal muszą grać ze sobą w pierwotnej kolejce, co dowodzi sprzeczności. Każde wywołanie startuje w świeżym katalogu z `solver.py`, `check.py` i pojedynczym wejściem. To test tej konkretnej rodziny konfliktów.
+3. `verify_fresh.py` generuje terminarz metodą kołową. Ustala transmisje jednej pełnej kolejki. W drugim przypadku przesuwa dokładnie jedną transmisję na inny termin tej samej rundy. Dwie pozostałe drużyny nadal muszą grać ze sobą w pierwotnej kolejce, co dowodzi sprzeczności. Każde wywołanie startuje w świeżym katalogu z pakietem `solver/`, `solver.py`, `check.py` i pojedynczym wejściem. To test tej konkretnej rodziny konfliktów.
 4. W API nazwa testu służy do jego pobrania. Solver dostaje dane problemu i limit czasu. Raport ma `attempts=1` dla każdego przypadku. Część żądań sieciowych wymagała ponowienia z powodu ograniczenia częstotliwości. Serwer zarejestrował po jednej ocenionej odpowiedzi.
 
 ## Wyniki optymalizacji dla jawnych instancji

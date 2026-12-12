@@ -35,12 +35,12 @@ class RemapTests(unittest.TestCase):
             raise Saved
 
         for dates in (None,(0,[])):
-            with (patch("solver.repair_dates",return_value=dates),
-                  patch("solver.Season",side_effect=AssertionError("za wczesny pełny model"))):
+            with (patch("solver.repairs.repair_dates",return_value=dates),
+                  patch("solver.repairs.Season",side_effect=AssertionError("za wczesny pełny model"))):
                 if dates:
                     # Poprawny plan o koszcie większym od dolnej granicy.
                     ready = (measure(self.data,self.witness),dict(status="FEASIBLE",matches=self.witness))
-                    with patch("solver.orient_plan",return_value=ready),self.assertRaises(Saved):
+                    with patch("solver.repairs.orient_plan",return_value=ready),self.assertRaises(Saved):
                         solve(self.data,4,stop)
                 else:
                     with self.assertRaises(Saved):

@@ -191,7 +191,7 @@ def main():
     parser.add_argument("--full",action="store_true")
     parser.add_argument("--conflicts", action="store_true",help="dopuść dowiedzione sprzeczności K4")
     parser.add_argument("--current", action="store_true",
-                        help="tylko wyniki bieżącego solver.py i check.py")
+                        help="tylko wyniki bieżącego pakietu solver, solver.py i check.py")
     args = parser.parse_args()
     rows = json.loads((OUT/("ranking.full.json" if args.full else "ranking.json")).read_text())
     if args.current:

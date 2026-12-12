@@ -1,0 +1,231 @@
+# SPDX-License-Identifier: MIT
+"""K4. Skojarzenia doskonałe przy ograniczonej dostępności terminów."""
+from itertools import combinations
+from time import monotonic
+
+from ortools.sat.python import cp_model as cp
+
+from check import validate
+
+from .model import SUCCESS, engine
+from .orientation import orient_dates
+
+
+def matching_layers(n, pairs, banned, until):
+    """Graf przejść DP skojarzeń doskonałych dla n kolejek z pauzami."""
+    import numpy as np
+
+    index = {(a, b): k for k, pair in enumerate(pairs) for a, b in (pair, pair[::-1])}
+    layers = [[] for _ in range((n+1)//2)]
+    sizes = [0]*(len(layers)+1)
+    transitions = 0
+
+    def visit(mask, level):
+        nonlocal transitions
+        if mask in cache:
+            return cache[mask]
+        # Każde skojarzenie powstaje dokładnie raz. Zaczynamy od klubu
+        # z najmniejszą liczbą rywali w pozostałym podzbiorze.
+        left = mask
+        low = n+1
+        while left:
+            bit = left & -left
+            left -= bit
+            i = bit.bit_length()-1
+            available = adj[i] & mask
+            size = available.bit_count()
+            if size < low:
+                low, node, choices = size, i, available
+                if size == 0:
+                    break
+        here = -1
+        while choices:
+            bit = choices & -choices
+            choices -= bit
+            sub = visit(mask ^ (1 << node) ^ bit, level-1)
+            if sub < 0:
+                continue
+            if here < 0:
+                here = sizes[level]
+                sizes[level] += 1
+            pair = index[node, bit.bit_length()-1]
+            layers[level-1].append((here, sub, t*len(pairs)+pair))
+            transitions += 1
+        cache[mask] = here
+        if len(cache) % 512 == 0 and (transitions > 300000 or monotonic() >= until):
+            raise TimeoutError
+        return here
+
+    for t in range(n):
+        adj = [0]*(n+1)
+        for (a, b), ban in zip(pairs, banned):
+            if t not in ban:
+                adj[a] |= 1 << b
+                adj[b] |= 1 << a
+        cache = {0: t}
+        if visit((1 << (n+1))-1, len(layers)) < 0 or monotonic() >= until:
+            return None
+    return [np.asarray(layer, dtype=np.int32).T.copy() for layer in layers]
+
+
+def matching_marginals(n, layers, weights):
+    """Prawdopodobieństwo każdej pary w ważonym skojarzeniu danej kolejki."""
+    import numpy as np
+
+    # Od liści do korzenia sumujemy iloczyny wag w każdej gałęzi.
+    mass = [np.ones(n)]
+    for parent, child, edge in layers:
+        mass.append(np.bincount(parent, mass[-1][child]*weights[edge]))
+    # W drodze powrotnej liczymy udział wszystkich ścieżek przez krawędź.
+    flow = 1/mass.pop()
+    result = np.zeros_like(weights)
+    for parent, child, edge in reversed(layers):
+        prefix = flow[parent]
+        result += np.bincount(edge, prefix*mass.pop()[child], minlength=weights.size)
+        flow = np.bincount(child, prefix*weights[edge])
+    return result * weights
+
+
+def matching_support(n, pairs, layers, until):
+    """Policz skojarzenia zawierające pojedyncze mecze i pary meczów."""
+    size = len(pairs)
+    # Liczba ścieżek do węzła od korzenia jego kolejki.
+    prefix = [1]*n
+    levels = []
+    for layer in reversed(layers):
+        parent, child, edge = layer.tolist()
+        levels.append((prefix, parent, child, edge))
+        counts = [0]*(1+max(child))
+        for i, j in zip(parent, child):
+            counts[j] += prefix[i]
+        prefix = counts
+    # Przy wyborze meczu znamy liczbę prefiksów. Połącz każdy z nich
+    # z każdym dokończeniem zawierającym dany drugi mecz.
+    together = [{} for _ in range(n)]
+    totals = [1]*n
+    suffix = [{} for _ in range(n)]
+    for prefix, parent, child, edge in reversed(levels):
+        if monotonic() >= until:
+            return None
+        sums = [0]*len(prefix)
+        rows = [{} for _ in prefix]
+        for i, j, e in zip(parent, child, edge):
+            t, k = divmod(e, size)
+            sums[i] += totals[j]
+            row = rows[i]
+            row[k] = row.get(k, 0) + totals[j]
+            joint = together[t]
+            count = prefix[i]
+            for other, value in suffix[j].items():
+                row[other] = row.get(other, 0) + value
+                key = (k, other) if k < other else (other, k)
+                joint[key] = joint.get(key, 0) + count*value
+        totals, suffix = sums, rows
+    return suffix, together
+
+
+def supported_dates(n, pairs, layers, until):
+    """Wykorzystaj wykluczenia i implikacje między parami w tej samej kolejce."""
+    stats = matching_support(n, pairs, layers, until)
+    if not stats:
+        return None
+    model = cp.CpModel()
+    played = [[] for _ in pairs]
+    for t, (counts, joint) in enumerate(zip(*stats)):
+        if monotonic() >= until:
+            return None
+        slots = [[] for _ in range(n+1)]
+        group = {}
+        for k in sorted(counts):
+            # Mecze obecne zawsze razem mogą użyć jednej zmiennej.
+            for other, v in group.items():
+                if counts[k] == counts[other] == joint.get((other, k), 0):
+                    break
+            else:
+                v = model.new_bool_var("")
+                group[k] = v
+            played[k].append((t, v))
+            for i in pairs[k]:
+                slots[i].append(v)
+        for row in slots:
+            model.add_exactly_one(row)
+        for (k, a), (j, b) in combinations(group.items(), 2):
+            both = joint.get((k, j), 0)
+            if not both:
+                model.add_bool_or([~a, ~b])
+            elif both == counts[k]:
+                model.add_implication(a, b)
+            elif both == counts[j]:
+                model.add_implication(b, a)
+    for row in played:
+        model.add_exactly_one([v for _, v in row])
+    probe = engine(until-monotonic())
+    probe.parameters.cp_model_probing_level = 0
+    if probe.solve(model) in SUCCESS:
+        return [next(t for t, v in row if probe.value(v)) for row in played]
+    return None
+
+
+def restricted_schedule(data, until):
+    """K4. Uzgodnij skojarzenia kolejek, gdy pary mają mało dostępnych dat."""
+    import numpy as np
+
+    teams = data["teams"]
+    n = len(teams)
+    if n % 2 == 0 or n > 25:
+        return None
+    blocked = {}
+    for rule in data.get("forbidden_match", []):
+        blocked.setdefault(frozenset(rule["teams"]), set()).update(
+            (t-1) % n for t in rule["rounds"])
+    for pick in data.get("tv_picks", []):
+        blocked.setdefault(frozenset(pick["teams"]), set()).update(
+            t for t in range(n) if t != (pick["round"]-1) % n)
+    # Ostatni wierzchołek reprezentuje pauzę. Limit dotyczy średniej
+    # liczby dopuszczalnych terminów rzeczywistych spotkań.
+    names = teams + [None]
+    pairs = list(combinations(range(n+1), 2))
+    banned = [blocked.get(frozenset((names[a], names[b])), ()) for a, b in pairs]
+    if 4*sum(map(len, banned)) < n*(n-1)*(2*n-9):
+        return None
+    try:
+        layers = matching_layers(n, pairs, banned, until)
+    except TimeoutError:
+        return None
+    if not layers:
+        return None
+
+    def finish(dates):
+        if len({(t, i) for t, pair in zip(dates, pairs) for i in pair}) != n*(n+1):
+            return None
+        plan = [dict(round=t+1, home=names[a], away=names[b])
+                for t, (a, b) in zip(dates, pairs) if b != n]
+        result = orient_dates(data, plan, until)
+        if result:
+            try:
+                validate(data, result)
+            except ValueError:
+                return None
+        return result
+
+    weights = np.ones(n*len(pairs))
+    for _ in range(60):
+        if monotonic() >= until:
+            break
+        q = matching_marginals(n, layers, weights).reshape(n, -1)
+        if q.max(axis=0).min() > 0.5:
+            # Dwie pary z tym samym klubem w tej samej kolejce nie mogą
+            # mieć jednocześnie udziału ponad połowę. Sprawdź też pokrycie
+            # jawnie przed przekazaniem dat do modelu ustalającego role.
+            return finish(q.argmax(axis=0).tolist())
+        # Propagacja przekonań. Każda para wybiera dokładnie jedną datę.
+        # Usuń wpływ starej wagi i zsumuj szanse w pozostałych kolejkach.
+        odds = q / np.maximum(1e-10, 1-q) / weights.reshape(n, -1)
+        others = (odds.sum(axis=0)-odds).ravel()
+        weights = np.sqrt(weights / np.maximum(1e-10, others))
+        np.clip(weights, 1e-10, 1e10, out=weights)
+    if until - monotonic() > 0.1:
+        dates = supported_dates(n, pairs, layers, until)
+        if dates:
+            return finish(dates)
+    return None

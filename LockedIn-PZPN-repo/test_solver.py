@@ -29,7 +29,7 @@ class SolverTests(unittest.TestCase):
         from unittest.mock import patch
 
         data = case(mode="in_season", legs=2, previous_schedule=[{}])
-        with patch("solver.schedule_season") as build, patch("solver.repair") as repair:
+        with patch("solver.planning.schedule_season") as build, patch("solver.planning.repair") as repair:
             self.assertEqual(solve(data, seconds=1), {"status": "UNKNOWN"})
             build.assert_not_called()
             repair.assert_not_called()
@@ -50,8 +50,8 @@ class SolverTests(unittest.TestCase):
             self.assertEqual(list(season.gates), ["TV1"])
             self.assertEqual(str(season.model.proto), str(Season(data).model.proto))
 
-        with patch("solver.solve_k3", side_effect=no_plan), \
-                patch("solver.hard_search", side_effect=check_fallback) as fallback:
+        with patch("solver.planning.solve_k3", side_effect=no_plan), \
+                patch("solver.planning.hard_search", side_effect=check_fallback) as fallback:
             self.assertEqual(solve(data, seconds=5), {"status": "UNKNOWN"})
             fallback.assert_called_once()
 
@@ -61,8 +61,8 @@ class SolverTests(unittest.TestCase):
 
         data, games = restricted_dates(9, 203, 2)
         saved = []
-        with patch("solver.construct_schedule", return_value=(games, "restricted_dates")), \
-                patch("solver.hard_search") as fallback:
+        with patch("solver.planning.construct_schedule", return_value=(games, "restricted_dates")), \
+                patch("solver.planning.hard_search") as fallback:
             result = solve(data, seconds=1, on_result=saved.append)
             fallback.assert_not_called()
         self.assertEqual(saved, [result])
@@ -576,7 +576,7 @@ class SolverTests(unittest.TestCase):
         from unittest.mock import patch
 
         data = case(teams=[str(i) for i in range(16)], scored=["K3"])
-        with patch("solver.rotation", return_value=None) as rotation:
+        with patch("solver.planning.rotation", return_value=None) as rotation:
             self.feasible(data, seconds=5)
             self.assertTrue(rotation.called)
 

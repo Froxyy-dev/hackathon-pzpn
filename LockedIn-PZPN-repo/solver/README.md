@@ -1,0 +1,44 @@
+# Solver terminarza
+
+Zacznij od [planning.py](planning.py). Funkcja `solve` odpowiada za wybór trybu i przekazanie odpowiedzi do zapisu. Na wejściu dostaje słownik z JSON, limit w sekundach i opcjonalną funkcję odbierającą kolejne wyniki. Zwraca ostatnią odpowiedź.
+
+```python
+from solver import solve
+
+answer = solve(data, seconds=5)
+```
+
+## Ścieżki obliczeń
+
+| Zadanie | Kolejność czytania |
+|---|---|
+| Nowy sezon | [schedule_season](planning.py#L44) wybiera konstrukcję. Jeśli trzeba, [Season](model.py#L10) buduje pełny model, a [hard_search](model.py#L142) rozstrzyga wykonalność. |
+| K3, minimalizacja przerw | [solve_k3](planning.py#L170) przydziela czas na pierwszy plan. [Quality](quality.py) narzuca limity przerw, zapamiętuje najlepszy plan i szuka poprawy. |
+| K4, liga z pauzami | [conflicts.py](conflicts.py) sprawdza warunki konieczne. [matchings.py](matchings.py) uzgadnia terminy spotkań przy małej liczbie dostępnych dat. |
+| K23, zmiana w trakcie sezonu | [repair](repairs.py#L272) zachowuje rozegrane mecze. [trades.py](trades.py) wyklucza niedopuszczalne daty i szuka zamian wśród przyszłych kolejek. |
+
+## Wspólne elementy
+
+- [circle.py](circle.py) przypisuje drużyny do pozycji w terminarzu kołowym.
+- [groups.py](groups.py) wykorzystuje sytuacje, w których ograniczenia dzielą ligę na dwie grupy.
+- [orientation.py](orientation.py) wybiera gospodarzy, gdy pary i daty są już znane.
+- [check.py](../check.py) odtwarza rundy z listy meczów i sprawdza wynik niezależnie od modelu CP-SAT.
+- [cli.py](cli.py) odpowiada za pliki. Najpierw zapisuje `UNKNOWN`, a każdą kolejną odpowiedź podstawia atomowo. Oba polecenia poniżej korzystają z tej samej funkcji `main`.
+
+```bash
+python solver.py --input examples/quality.json --output out/quality.json
+python -m solver --input examples/quality.json --output out/quality.json
+```
+
+## Jak czytać model
+
+W JSON kolejki są numerowane od 1. Zmienne modelu mają indeksy od 0. W tabeli `i < j` to indeksy klubów, a `t` wskazuje kolejkę pierwszej rundy.
+
+| Zmienna | Znaczenie wartości 1 |
+|---|---|
+| `meet[i, j][t]` | Kluby i oraz j grają w tej kolejce. |
+| `h[i][t]` | Klub i jest gospodarzem. |
+| `a[i][t]` | Klub i gra na wyjeździe. Przy pauzie obie zmienne roli wynoszą 0. |
+| `gates[id]` | Obowiązują wszystkie ograniczenia powiązane z tym identyfikatorem. |
+
+Niepowodzenie pojedynczej konstrukcji pozwala wypróbować kolejną. Status `INFEASIBLE_PROVEN` wymaga pełnego dowodu z modelu albo naruszenia warunku koniecznego. [Opis algorytmu](../docs/ALGORYTM.md) pokazuje przykład kodowania transmisji TV i wyjaśnia działanie przełączników.

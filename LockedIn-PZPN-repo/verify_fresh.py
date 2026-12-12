@@ -3,7 +3,7 @@
 """Test offline na 30 parach nowych instancji ligi (60 uruchomień solvera).
 
 Uruchom `python verify_fresh.py` lub powtórz serię przez `python verify_fresh.py --seed 2026`.
-Obok skryptu umieść solver.py, check.py i katalog pzpn2026/validator od organizatora.
+Obok skryptu umieść solver.py, pakiet solver/, check.py i katalog pzpn2026/validator od organizatora.
 Test wymaga zainstalowanych zależności solvera. Nie czyta publicznych testów ani
 plików z odpowiedziami. Sprawdza wykonalność, bez oceny optymalności i minimalności
 konfliktów.
@@ -90,6 +90,9 @@ def run_solver(data):
         work = Path(tmp)
         for name in ("solver.py", "check.py"):
             shutil.copyfile(ROOT / name, work / name)
+        (work / "solver").mkdir()
+        for module in (ROOT / "solver").glob("*.py"):
+            shutil.copyfile(module, work / "solver" / module.name)
         (work / "input.json").write_text(json.dumps(data), encoding="utf-8")
         subprocess.run(
             [sys.executable, "-B", "solver.py", "--input", "input.json", "--output", "result.json"],

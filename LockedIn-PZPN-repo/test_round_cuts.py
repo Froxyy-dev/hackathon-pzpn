@@ -20,7 +20,7 @@ class RoundCutTests(unittest.TestCase):
                 with self.subTest(n=n,hubs=hubs):
                     negative,positive,_ = cut_pair(n,103000+hubs,hubs)
                     self.assertIsNone(opponent_conflict(positive))
-                    with patch("solver.Season",side_effect=AssertionError("pełny model")):
+                    with patch("solver.planning.Season",side_effect=AssertionError("pełny model")):
                         answer = solve(negative,3)
                     self.assertEqual(answer["status"],"INFEASIBLE_PROVEN")
                     verify_proof(negative,answer["conflict"])

@@ -38,7 +38,7 @@ Zespół **LockedIn** zarejestrował pierwszą flagę o **20:13:30** czasu warsz
 - **Szybkie szukanie jakości.** Dla 16 drużyn bez rewanżów zaczynamy od 14 przerw, a potem badamy 16, 18 i kolejne wartości. Te liczby wynikają z własności grafu. Szczegóły i warunki stosowania są w opisie algorytmu.
 - **AT-ILS i inne heurystyki.** [Prace o ITC2021](docs/Literatura.md) podpowiadają, jak poprawiać znany terminarz. U nas liczy się też dowód sprzeczności. CP-SAT pokrywa oba zastosowania. AT-ILS pozostaje pomysłem na dalszą optymalizację dużych instancji, jeżeli pomiary pokażą taką potrzebę.
 - **Co widzi operator.** Sam numer reguły utrudnia rozmowę z nadawcą. Panel pokazuje konflikt i, jeśli znajdzie potwierdzony wariant, proponuje zmianę jednego wyboru TV. Operator sam zatwierdza zmianę. To ograniczona funkcja aplikacji. Pełne K21 wymagałoby optymalizacji liczby usuwanych warunków.
-- **Wiarygodność.** Wyniki jawne i ich wzorce są w osobnych katalogach. Docker zawiera tylko zależności i dwa pliki wykonawcze. Sprawdzamy [nowe przypadki oraz pełny przegląd małych lig](docs/TESTY.md).
+- **Wiarygodność.** Wyniki jawne i ich wzorce są w osobnych katalogach. Docker zawiera zależności, pakiet solvera, program startowy i walidator. Sprawdzamy [nowe przypadki oraz pełny przegląd małych lig](docs/TESTY.md).
 
 ## Co może zdecydować o wyniku końcowym
 

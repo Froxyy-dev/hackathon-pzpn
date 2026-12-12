@@ -159,6 +159,11 @@ def hard_search(season, end, publish):
         if monotonic() >= end:
             return cp.UNKNOWN, None
         s = engine(end-monotonic())
+        # W K4 z pauzami wystarcza dowolny poprawny terminarz.
+        # Zachowujemy założenia do raportowania konfliktu.
+        if season.scored == {"K4"} and season.n % 2:
+            s.parameters.cp_model_probing_level = 0
+            s.parameters.max_presolve_iterations = 1
         status = s.solve(m)
         if status == cp.MODEL_INVALID:
             raise RuntimeError(s.solution_info())

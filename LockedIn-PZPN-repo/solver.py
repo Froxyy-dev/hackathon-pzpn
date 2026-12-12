@@ -1930,6 +1930,86 @@ def matching_marginals(n, layers, weights):
     return result * weights
 
 
+def matching_support(n, pairs, layers, until):
+    """Policz skojarzenia zawierające pojedyncze mecze i pary meczów."""
+    size = len(pairs)
+    # Liczba ścieżek do węzła od korzenia jego kolejki.
+    prefix = [1]*n
+    levels = []
+    for layer in reversed(layers):
+        parent, child, edge = layer.tolist()
+        levels.append((prefix, parent, child, edge))
+        counts = [0]*(1+max(child))
+        for i, j in zip(parent, child):
+            counts[j] += prefix[i]
+        prefix = counts
+    # Przy wyborze meczu znamy liczbę prefiksów. Połącz każdy z nich
+    # z każdym dokończeniem zawierającym dany drugi mecz.
+    together = [{} for _ in range(n)]
+    totals = [1]*n
+    suffix = [{} for _ in range(n)]
+    for prefix, parent, child, edge in reversed(levels):
+        if monotonic() >= until:
+            return None
+        sums = [0]*len(prefix)
+        rows = [{} for _ in prefix]
+        for i, j, e in zip(parent, child, edge):
+            t, k = divmod(e, size)
+            sums[i] += totals[j]
+            row = rows[i]
+            row[k] = row.get(k, 0) + totals[j]
+            joint = together[t]
+            count = prefix[i]
+            for other, value in suffix[j].items():
+                row[other] = row.get(other, 0) + value
+                key = (k, other) if k < other else (other, k)
+                joint[key] = joint.get(key, 0) + count*value
+        totals, suffix = sums, rows
+    return suffix, together
+
+
+def supported_dates(n, pairs, layers, until):
+    """Wykorzystaj wykluczenia i implikacje między parami w tej samej kolejce."""
+    stats = matching_support(n, pairs, layers, until)
+    if not stats:
+        return None
+    model = cp.CpModel()
+    played = [[] for _ in pairs]
+    for t, (counts, joint) in enumerate(zip(*stats)):
+        if monotonic() >= until:
+            return None
+        slots = [[] for _ in range(n+1)]
+        group = {}
+        for k in sorted(counts):
+            # Mecze obecne zawsze razem mogą użyć jednej zmiennej.
+            for other, v in group.items():
+                if counts[k] == counts[other] == joint.get((other, k), 0):
+                    break
+            else:
+                v = model.new_bool_var("")
+                group[k] = v
+            played[k].append((t, v))
+            for i in pairs[k]:
+                slots[i].append(v)
+        for row in slots:
+            model.add_exactly_one(row)
+        for (k, a), (j, b) in combinations(group.items(), 2):
+            both = joint.get((k, j), 0)
+            if not both:
+                model.add_bool_or([~a, ~b])
+            elif both == counts[k]:
+                model.add_implication(a, b)
+            elif both == counts[j]:
+                model.add_implication(b, a)
+    for row in played:
+        model.add_exactly_one([v for _, v in row])
+    probe = engine(until-monotonic())
+    probe.parameters.cp_model_probing_level = 0
+    if probe.solve(model) in SUCCESS:
+        return [next(t for t, v in row if probe.value(v)) for row in played]
+    return None
+
+
 def restricted_schedule(data, until):
     """K4. Uzgodnij skojarzenia kolejek, gdy pary mają mało dostępnych dat."""
     import numpy as np
@@ -1958,6 +2038,20 @@ def restricted_schedule(data, until):
         return None
     if not layers:
         return None
+
+    def finish(dates):
+        if len({(t, i) for t, pair in zip(dates, pairs) for i in pair}) != n*(n+1):
+            return None
+        plan = [dict(round=t+1, home=names[a], away=names[b])
+                for t, (a, b) in zip(dates, pairs) if b != n]
+        result = orient_dates(data, plan, until)
+        if result:
+            try:
+                validate(data, result)
+            except ValueError:
+                return None
+        return result
+
     weights = np.ones(n*len(pairs))
     for _ in range(60):
         if monotonic() >= until:
@@ -1967,24 +2061,17 @@ def restricted_schedule(data, until):
             # Dwie pary z tym samym klubem w tej samej kolejce nie mogą
             # mieć jednocześnie udziału ponad połowę. Sprawdź też pokrycie
             # jawnie przed przekazaniem dat do modelu ustalającego role.
-            dates = q.argmax(axis=0).tolist()
-            if len({(t, i) for t, pair in zip(dates, pairs) for i in pair}) != n*(n+1):
-                return None
-            plan = [dict(round=t+1, home=names[a], away=names[b])
-                    for t, (a, b) in zip(dates, pairs) if b != n]
-            result = orient_dates(data, plan, until)
-            if result:
-                try:
-                    validate(data, result)
-                except ValueError:
-                    return None
-            return result
+            return finish(q.argmax(axis=0).tolist())
         # Propagacja przekonań. Każda para wybiera dokładnie jedną datę.
         # Usuń wpływ starej wagi i zsumuj szanse w pozostałych kolejkach.
         odds = q / np.maximum(1e-10, 1-q) / weights.reshape(n, -1)
         others = (odds.sum(axis=0)-odds).ravel()
         weights = np.sqrt(weights / np.maximum(1e-10, others))
         np.clip(weights, 1e-10, 1e10, out=weights)
+    if until - monotonic() > 0.1:
+        dates = supported_dates(n, pairs, layers, until)
+        if dates:
+            return finish(dates)
     return None
 
 
@@ -2792,7 +2879,13 @@ def solve(data, seconds=None, on_result=None):
                 return result
         split = None
         if odd_league and data.get("forbidden_match") and end-monotonic() > 0.3:
-            split = restricted_schedule(data, monotonic()+min(2.0, 0.3*(end-monotonic())))
+            # Gdy ograniczenia dotyczą tylko terminów, model samych
+            # skojarzeń obejmuje cały wybór par. Zostaw część czasu na
+            # gospodarzy i pełny model, jeśli orientacja się nie uda.
+            dates_only = not any(data.get(k) for k in HARD if k not in ("tv_picks", "forbidden_match"))
+            now = monotonic()
+            budget = 0.78*(end-now) if dates_only else min(2.0, 0.3*(end-now))
+            split = restricted_schedule(data, now+budget)
         if blocks and not split:
             split = split_schedule(data, *blocks[0], min(end, monotonic()+0.25))
         odd_rotation = odd_league and streak >= (2 if mirrored else 1)

@@ -17,3 +17,15 @@ python verify_restricted_dates.py --teams 25 --width 4 --start 156000 --count 12
 ```
 
 W oddzielnej próbie 100 instancji z czterema terminami na parę v39 uzyskała 20/20 dla 9 klubów, 15/20 dla 17 i 60/60 dla 25. Dla pięciu terminów na parę prototyp często nie uzgadniał dat, dlatego v39 pozostawia ten przypadek pełnemu modelowi. Pomiary nie obejmują środowiska jury.
+
+## V40 i zależności między meczami
+
+Jeśli propagacja nie uzgodni terminów, wykorzystujemy ten sam graf przejść do policzenia liczby skojarzeń zawierających każdą parę meczów. Dla każdej krawędzi łączymy liczbę ścieżek prowadzących do niej z liczbą dokończeń zawierających drugi mecz. Każde skojarzenie zawierające obydwa mecze liczymy przy pierwszym z nich na jego ścieżce.
+
+W dodatkowym modelu CP-SAT mecze, które zawsze współwystępują w danej kolejce, korzystają z jednej zmiennej. Brak wspólnego skojarzenia daje wykluczenie. Jeżeli każdy wariant zawierający A zawiera też B, dodajemy implikację A ⇒ B. Dla każdej pary i każdego miejsca klubu w kolejce wymuszamy dokładnie jeden wybór. Daty przechodzą przez ten sam model gospodarzy i walidację co w v39. Przy samych zakazach spotkań i transmisjach przeznaczamy na próbę do 78% pozostałego czasu. Dla dodatkowych ograniczeń pozostaje krótszy budżet v39.
+
+W [porównaniu 40 lig](k4-support.csv) po 17 klubów z czterema terminami na parę, w budżecie 4 s na wywołanie funkcji solvera, v39 uzyskała 28/40, v40 uzyskała 36/40. Było dziewięć nowych sukcesów i jedna regresja. W osobnym pomiarze programu z limitem 20 s wszystkie cztery wcześniejsze niepowodzenia v40 dały poprawny wynik. Wcześniej trudne przypadki 155033 i 155043 zajęły 1,31 i 9,20 s z uruchomieniem interpretera. Nadal pozostaje wykonalna instancja 158022 bez wyniku w pełnym limicie. Pomiary lokalne są pojedynczymi przebiegami pod zmiennym obciążeniem.
+
+```bash
+python verify_restricted_dates.py --teams 17 --width 4 --start 162000 --count 40 --seconds 4
+```

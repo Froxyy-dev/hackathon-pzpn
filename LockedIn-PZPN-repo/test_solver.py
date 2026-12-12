@@ -25,6 +25,51 @@ def tv(key, r, a, b, home=None):
 
 
 class SolverTests(unittest.TestCase):
+    def test_round_support_counts_every_matching_and_joint_occurrence(self):
+        from collections import Counter
+        from itertools import combinations
+        from random import Random
+        from solver import matching_layers, matching_support
+
+        n = 7
+        pairs = list(combinations(range(n+1), 2))
+        rng = Random(774)
+        # Każda kolejka zachowuje co najmniej jedno skojarzenie.
+        banned = [{t for t in range(n) if rng.random() < 0.3 and a//2 != b//2}
+                  for a, b in pairs]
+        layers = matching_layers(n, pairs, banned, monotonic()+2)
+        counts, together = matching_support(n, pairs, layers, monotonic()+2)
+        singles = [Counter() for _ in range(n)]
+        doubles = [Counter() for _ in range(n)]
+        for row in combinations(range(len(pairs)), 4):
+            if len({v for k in row for v in pairs[k]}) != n+1:
+                continue
+            for t in range(n):
+                if not any(t in banned[k] for k in row):
+                    singles[t].update(row)
+                    doubles[t].update(combinations(row, 2))
+        self.assertEqual(counts, singles)
+        self.assertEqual(together, doubles)
+        self.assertIsNone(matching_support(n, pairs, layers, monotonic()-1))
+
+    def test_supported_dates_cover_pairs_and_byes(self):
+        from itertools import combinations
+        from solver import matching_layers, supported_dates
+        from verify_restricted_dates import restricted_dates
+
+        data, _ = restricted_dates(9, 491, 3)
+        names = data["teams"] + [None]
+        pairs = list(combinations(range(10), 2))
+        blocked = {frozenset(rule["teams"]): {r-1 for r in rule["rounds"]}
+                   for rule in data["forbidden_match"]}
+        banned = [blocked.get(frozenset((names[a], names[b])), set()) for a, b in pairs]
+        layers = matching_layers(9, pairs, banned, monotonic()+2)
+        dates = supported_dates(9, pairs, layers, monotonic()+2)
+        self.assertEqual(len(dates), len(pairs))
+        self.assertTrue(all(t not in ban for t, ban in zip(dates, banned)))
+        self.assertEqual({(i, t) for pair, t in zip(pairs, dates) for i in pair},
+                         {(i, t) for i in range(10) for t in range(9)})
+
     def test_round_marginals_match_weighted_enumeration(self):
         import numpy as np
         from itertools import combinations

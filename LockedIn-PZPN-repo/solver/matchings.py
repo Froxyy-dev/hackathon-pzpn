@@ -226,25 +226,44 @@ def likely_dates(n, pairs, layers, until):
     weights = np.ones(size)
     rng = np.random.default_rng(42)
     start = monotonic()
-    restart_until = start + min(0.9, 0.12 * (until-start))
-    for step in range(600):
-        now = monotonic()
-        if now >= until or (step >= 60 and now >= restart_until):
+    restart_until = start + min(1.2, 0.12 * (until-start))
+    choices = iter(())
+    for attempt in range(20):
+        if attempt and monotonic() >= restart_until:
             return None
-        # Jednolite wagi czasem prowadzą do rozkładu bez wyraźnego
-        # wyboru daty. Zacznij od innych wag, zawsze w tej samej kolejności.
-        if step and step % 100 == 0:
+        # Dwie próby z preferowaną datą i jedna ze zmianą wszystkich wag.
+        # Pierwszy przebieg ma równe wagi, żeby wyznaczyć kolejność prób.
+        preferred = next(choices, None) if attempt % 3 else None
+        if preferred is not None:
+            weights.fill(1.0)
+            # Kolejne bloki wag odpowiadają kolejnym kolejkom.
+            # Zmniejsz wagę innych terminów tej samej pary.
+            pair = preferred % len(pairs)
+            weights[pair::len(pairs)] = 1e-8
+            weights[preferred] = 1e8
+        elif attempt:
             weights = np.exp(rng.normal(size=size))
-        q = matching_marginals(n, layers, weights).reshape(n, -1)
-        if q.max(axis=0).min() > 0.5:
-            # Dwie pary z tym samym klubem w tej samej kolejce nie mogą
-            # mieć jednocześnie udziału ponad połowę. Sprawdź też pokrycie
-            # jawnie przed przekazaniem dat do modelu ustalającego role.
-            return q.argmax(axis=0).tolist()
-        # Propagacja przekonań. Każda para wybiera dokładnie jedną datę.
-        # Usuń wpływ starej wagi i zsumuj szanse w pozostałych kolejkach.
-        odds = q / np.maximum(1e-10, 1-q) / weights.reshape(n, -1)
-        others = (odds.sum(axis=0)-odds).ravel()
-        weights = np.sqrt(weights / np.maximum(1e-10, others))
-        np.clip(weights, 1e-10, 1e10, out=weights)
+
+        for step in range(80):
+            # Pierwsze 60 iteracji dostaje czas nawet w dużej lidze.
+            deadline = until if attempt == 0 and step < 60 else restart_until
+            if monotonic() >= deadline:
+                return None
+            q = matching_marginals(n, layers, weights).reshape(n, -1)
+            if q.max(axis=0).min() > 0.5:
+                # Dwie pary z tym samym klubem w tej samej kolejce nie mogą
+                # mieć jednocześnie udziału ponad połowę. Sprawdź też pokrycie
+                # jawnie przed przekazaniem dat do modelu ustalającego role.
+                return q.argmax(axis=0).tolist()
+            # Propagacja przekonań. Każda para wybiera dokładnie jedną datę.
+            # Usuń wpływ starej wagi i zsumuj szanse w pozostałych kolejkach.
+            odds = q / np.maximum(1e-10, 1-q) / weights.reshape(n, -1)
+            others = (odds.sum(axis=0)-odds).ravel()
+            weights = np.sqrt(weights / np.maximum(1e-10, others))
+            if preferred is not None:
+                weights[preferred] *= 1e6
+            np.clip(weights, 1e-10, 1e10, out=weights)
+        if attempt == 0:
+            # Najpierw rozstrzygaj wybory najbliższe progowi 1/2.
+            choices = iter(np.argsort(np.abs(q.ravel() - 0.5)))
     return None

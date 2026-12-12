@@ -154,6 +154,45 @@ class SolverTests(unittest.TestCase):
         self.assertEqual(dates, likely_dates(3, pairs, layers, monotonic()+3))
         self.assertIsNone(likely_dates(3, pairs, layers, monotonic()-1))
 
+    def test_matching_restart_targets_one_ambiguous_date_at_a_time(self):
+        from itertools import combinations
+        from unittest.mock import patch
+        import numpy as np
+        from solver.matchings import likely_dates
+
+        pairs = list(combinations(range(4), 2))
+        # Dwa najwyższe udziały są blisko połowy. Zatrzymujemy propagację
+        # na tym rozkładzie, aby obserwować początek kolejnych prób.
+        q = np.full((3, len(pairs)), 1/3)
+        q[:, 1] = [0.26, 0.49, 0.25]
+        q[:, 3] = [0.48, 0.26, 0.26]
+        starts = []
+
+        def observe(n, layers, weights):
+            if weights.max() > 1 and np.count_nonzero(weights != 1) == n:
+                starts.append(weights.reshape(n, -1).copy())
+            return q.ravel()
+
+        with patch("solver.matchings.matching_marginals", observe), \
+                patch("solver.matchings.monotonic", return_value=0):
+            self.assertIsNone(likely_dates(3, pairs, None, 10))
+        for weights, (t, pair) in zip(starts[:2], [(1, 1), (0, 3)], strict=True):
+            self.assertEqual(np.unravel_index(weights.argmax(), weights.shape), (t, pair))
+            self.assertTrue(np.all(np.delete(weights[:, pair], t) < 1))
+            self.assertTrue(np.all(np.delete(weights, pair, axis=1) == 1))
+
+    def test_restricted_dates_with_different_widths(self):
+        from verify_restricted_dates import restricted_dates, measure
+
+        data, games = restricted_dates(9, 41, 3, 5)
+        widths = {9 - len(rule["rounds"]) for rule in data["forbidden_match"]}
+        self.assertEqual(widths, {3, 4, 5})
+        measure(data, games)
+        self.assertEqual(restricted_dates(9, 41, 4), restricted_dates(9, 41, 4, 4))
+        for lo, hi in [(0, 3), (3, 2), (3, 9)]:
+            with self.assertRaises(ValueError):
+                restricted_dates(9, 41, lo, hi)
+
     def test_restricted_dates_respect_mirror_and_tv(self):
         from solver import restricted_schedule
         from verify_restricted_dates import restricted_dates, measure

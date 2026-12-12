@@ -231,14 +231,18 @@ def solve_k3(season, initial, strategy, end, publish):
             return True
         remaining = end - monotonic()
 
-    # W największej lidze dłużej szukamy minimum także przy nielicznych
-    # transmisjach, jeśli nie ma zakazów dat dla par. Na dalsze próby
-    # zostaje co najmniej trzy czwarte pozostałego czasu.
+    # Próba minimum zwykle dostaje do jednej czwartej czasu. W dużej
+    # lidze z samymi transmisjami drugi układ par może dostać osobny zapas.
     if not initial and season.n >= 16 and remaining > 7:
         budget = 1.45
         if season.n >= 24 and (many_opponents or not season.d.get("forbidden_match")):
             budget = min(4.5, 0.25 * remaining)
-        if quality.paired_start(monotonic() + budget, flexible_clubs=0):
+        start = end - remaining
+        retry_until = None
+        if (season.n >= 24 and remaining >= 15 and 0 < len(fixed) <= 2 * season.n
+                and not any(season.d.get(field) for field in HARD if field != "tv_picks")):
+            retry_until = start + min(budget + 2.8, 0.4 * remaining)
+        if quality.paired_start(start + budget, flexible_clubs=0, retry_until=retry_until):
             return True
         remaining = end - monotonic()
 

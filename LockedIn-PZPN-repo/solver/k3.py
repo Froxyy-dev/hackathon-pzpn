@@ -104,7 +104,7 @@ class K3Quality(Quality):
             self.consider(self.x.extract(probe.value))
         return status
 
-    def paired_start(self, until, *, flexible_clubs=None):
+    def paired_start(self, until, *, flexible_clubs=None, retry_until=None):
         """Połącz kolejki w pary. W ich obrębie każdy klub zmienia rolę.
 
         Zero elastycznych klubów oznacza próbę osiągnięcia minimum.
@@ -124,7 +124,7 @@ class K3Quality(Quality):
         order = sorted(range(x.n), key=lambda i: (i not in extra, bounds[i], len(phases[i])))
         flexible = set(order[:flexible_clubs])
         # Nieparzysta liczba kolejek zostawia jedną bez pary na końcu
-        # lub na początku. Obie próby dzielą jeden budżet czasu.
+        # lub na początku. Zwykle obie próby dzielą jeden budżet czasu.
         for offset in (0, 1):
             if monotonic() >= until:
                 break
@@ -154,9 +154,15 @@ class K3Quality(Quality):
             probe.parameters.cp_model_probing_level = 0
             probe.parameters.max_presolve_iterations = 1
             probe.parameters.stop_after_first_solution = True
-            if probe.solve(model) in SUCCESS:
+            status = probe.solve(model)
+            if status in SUCCESS:
                 self.consider(x.extract(probe.value))
                 return True
+            # Po wyczerpaniu czasu pierwszego układu spróbuj również
+            # wariantu z pojedynczą kolejką na początku. Szybki dowód
+            # sprzeczności pozostawia drugiemu układowi zwykły budżet.
+            if offset == 0 and not flexible and status == cp.UNKNOWN and retry_until is not None:
+                until = retry_until
         return False
 
     def start_limits(self, bounds, until, short_budget, fixed_pairs):

@@ -925,15 +925,37 @@ class SolverTests(unittest.TestCase):
                 self.assertTrue(quality.paired_start(monotonic()+2, flexible_clubs=flexible))
                 self.assertEqual(order.called, flexible == 0)
 
+    def test_exact_start_retries_other_offset_only_after_timeout(self):
+        from unittest.mock import patch
+        from ortools.sat.python import cp_model as cp
+
+        for status, retry_until, flexible, attempts in [
+            (cp.UNKNOWN, 7.3, 0, 2),
+            (cp.UNKNOWN, None, 0, 1),
+            (cp.INFEASIBLE, 7.3, 0, 1),
+            (cp.UNKNOWN, 7.3, 2, 1),
+        ]:
+            with self.subTest(status=status, retry=retry_until, flexible=flexible):
+                quality = K3Quality(Season(case(scored=["K3"])), self.fail)
+                with patch("solver.k3.monotonic", side_effect=[0, 0, 4.5, 4.5]), \
+                        patch("solver.k3.engine") as engine:
+                    engine.return_value.solve.return_value = status
+                    self.assertFalse(quality.paired_start(4.5, flexible_clubs=flexible,
+                                                          retry_until=retry_until))
+                    self.assertEqual(engine.call_count, attempts)
+                    if attempts == 2:
+                        self.assertAlmostEqual(engine.call_args.args[0], 2.8)
+
     def test_exact_start_budget_counts_distinct_opponents(self):
         from verify_fresh import circle
         from unittest.mock import patch
         from solver.planning import solve_k3
 
-        for n, count, seconds, bans, budget in [
-            (24, 35, 18.5, True, 1.45), (24, 35, 18.5, False, 4.5),
-            (24, 36, 18.5, True, 4.5), (24, 36, 8, False, 2),
-            (20, 36, 18.5, False, 1.45),
+        for n, count, seconds, bans, budget, retry in [
+            (24, 35, 18.5, True, 1.45, None), (24, 35, 18.5, False, 4.5, 107.3),
+            (24, 36, 18.5, True, 4.5, None), (24, 36, 8, False, 2, None),
+            (20, 36, 18.5, False, 1.45, None), (24, 35, 15, False, 3.75, 106),
+            (24, 49, 18.5, False, 4.5, None),
         ]:
             with self.subTest(n=n, count=count, seconds=seconds):
                 names = [str(i) for i in range(n)]
@@ -947,7 +969,7 @@ class SolverTests(unittest.TestCase):
                 with patch("solver.planning.monotonic", return_value=100), \
                      patch.object(K3Quality, "paired_start", return_value=True) as start:
                     self.assertTrue(solve_k3(Season(data), None, None, 100+seconds, self.fail))
-                    start.assert_called_once_with(100+budget, flexible_clubs=0)
+                    start.assert_called_once_with(100+budget, flexible_clubs=0, retry_until=retry)
 
     def test_k3_relaxes_limits_only_after_unsuccessful_attempts(self):
         from unittest.mock import patch
@@ -1441,6 +1463,23 @@ class SolverTests(unittest.TestCase):
             bound = break_lower_bound(fixed_phases(data), 23, data["legs"])
             self.assertEqual(bound, 26 if data["legs"] == 1 else 70)
             self.assertLessEqual(bound, validate(data, games)["breaks"])
+
+    def test_tv_only_endpoint_case_skips_unattainable_minimum(self):
+        from unittest.mock import patch
+        from verify_k3_endpoints import endpoint_case
+        from solver.bounds import break_lower_bound, fixed_phases
+
+        for seed in (319000, 319001):
+            data, games = endpoint_case(24, seed, 3, via_tv=True)
+            self.assertNotIn("home_required", data)
+            self.assertEqual(sum("home" in p for p in data["tv_picks"]), 6)
+            bound = break_lower_bound(fixed_phases(data), 23, data["legs"])
+            self.assertGreaterEqual(bound, 26 if data["legs"] == 1 else 70)
+            self.assertLessEqual(bound, validate(data, games)["breaks"])
+            quality = K3Quality(Season(data), self.fail)
+            with patch("solver.k3.engine", side_effect=AssertionError):
+                self.assertFalse(quality.paired_start(monotonic()+1, flexible_clubs=0,
+                                                      retry_until=monotonic()+3))
 
     def test_break_lower_bound_never_excludes_witness(self):
         from stress import mixed_instance, split_instance

@@ -13,6 +13,11 @@ from solver import solve
 
 
 ROOT = Path(__file__).resolve().parent
+WEB = ROOT / "web"
+ASSETS = {".html": "text/html", ".css": "text/css", ".js": "text/javascript",
+          ".json": "application/json", ".svg": "image/svg+xml", ".webp": "image/webp",
+          ".png": "image/png", ".jpg": "image/jpeg", ".woff2": "font/woff2",
+          ".ico": "image/x-icon", ".txt": "text/plain"}
 MAX_BODY = 1024 * 1024
 SOLVER_LOCK = Lock()
 
@@ -120,12 +125,20 @@ class Operator(BaseHTTPRequestHandler):
 
     def do_GET(self):
         path = urlsplit(self.path).path
-        if path == "/":
+        if path == "/capabilities":
+            return self.reply(200, {"solve": True})
+        if path == "/classic" or (path == "/" and not (WEB / "index.html").is_file()):
             return self.reply(200, (ROOT / "index.html").read_bytes(), "text/html")
         if path == "/league":
             return self.reply(200, (ROOT / "examples/league16.json").read_bytes())
         if path == "/example":
             return self.reply(200, (ROOT / "examples/base.json").read_bytes())
+        name = "index.html" if path == "/" else path.lstrip("/")
+        if name and all(not part.startswith(".") for part in name.split("/")):
+            asset = (WEB / name).resolve()
+            mime = ASSETS.get(asset.suffix)
+            if mime and asset.is_relative_to(WEB) and asset.is_file():
+                return self.reply(200, asset.read_bytes(), mime)
         self.reply(404, {"error": "Nie znaleziono zasobu."})
 
     def do_POST(self):
@@ -146,8 +159,8 @@ class Operator(BaseHTTPRequestHandler):
             if not isinstance(data, dict) or not isinstance(data.get("teams"), list):
                 return self.reply(400, {"error": "Prześlij obiekt z listą drużyn w polu teams."})
             n = len(data["teams"])
-            if not 2 <= n <= 20 or not all(isinstance(t, str) and t for t in data["teams"]) or len(set(data["teams"])) != n:
-                return self.reply(400, {"error": "Podaj od 2 do 20 różnych nazw drużyn."})
+            if not 2 <= n <= 25 or not all(isinstance(t, str) and t for t in data["teams"]) or len(set(data["teams"])) != n:
+                return self.reply(400, {"error": "Podaj od 2 do 25 różnych nazw drużyn."})
             if data.get("legs", 1) not in (1, 2):
                 return self.reply(400, {"error": "Liczba rund musi wynosić 1 albo 2."})
             with SOLVER_LOCK:

@@ -15,7 +15,7 @@ python prezentacja/przebieg.py
 python server.py
 ```
 
-Otwórz http://127.0.0.1:8765/ i zostaw serwer włączony. W drugim terminalu aktywuj to samo środowisko i przygotuj polecenie `python prezentacja/przebieg.py`. Obok otwórz solver.py przy Season.add_inputs, check.py i prezentacja/K33.txt. Włącz pełny ekran PDF. Zamknij karty z kluczami i wyłącz powiadomienia. Skrypty wymagają pełnego repozytorium z walidatorem. Do pokazu wystarczą lokalne pliki.
+Otwórz http://127.0.0.1:8765/classic i zostaw serwer włączony. W drugim terminalu aktywuj to samo środowisko i przygotuj polecenie `python prezentacja/przebieg.py`. Obok otwórz solver.py przy Season.add_inputs, check.py i prezentacja/K33.txt. Włącz pełny ekran PDF. Zamknij karty z kluczami i wyłącz powiadomienia. Skrypty wymagają pełnego repozytorium z walidatorem. Do pokazu wystarczą lokalne pliki.
 
 ## 1 · 0:00–0:15 · Pytanie
 

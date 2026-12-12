@@ -3,7 +3,7 @@
 **Pytanie na otwarcie**
 „Telewizja chce jeszcze jednego meczu w piątej kolejce. Czy da się go dodać bez złamania zasad ligi? A jeśli nie, co możemy jej zaproponować?”
 
-Uruchom `python server.py` i otwórz [panel](http://127.0.0.1:8765). Na pokazie pierwszeństwo ma scenariusz jury. Poniższy przykład służy do próby i jako wariant rezerwowy.
+Uruchom `python server.py` i otwórz [panel decyzji TV](http://127.0.0.1:8765/classic). Na pokazie pierwszeństwo ma scenariusz jury. Poniższy przykład służy do próby i jako wariant rezerwowy.
 
 ## Wersja pięciominutowa
 

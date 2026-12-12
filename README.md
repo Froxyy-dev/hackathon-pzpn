@@ -58,7 +58,7 @@ Tagi wskazują konkretne wersje programu. Raporty dotyczą testów jawnych, osta
 
 ## Panel i prezentacja
 
-Po instalacji zależności w katalogu `LockedIn-PZPN-repo` uruchom `python server.py` i otwórz [panel](http://127.0.0.1:8765/). Do prezentacji przygotowaliśmy [14 slajdów](LockedIn-PZPN-repo/prezentacja/Kolejka-pokaz.pdf), [pełny PDF](LockedIn-PZPN-repo/prezentacja/Kolejka.pdf) i [scenariusz](LockedIn-PZPN-repo/prezentacja/Scenariusz.md).
+Po instalacji zależności w katalogu `LockedIn-PZPN-repo` uruchom `python server.py` i otwórz [terminarz](http://127.0.0.1:8765/) lub [panel decyzji TV](http://127.0.0.1:8765/classic). Dostępne jest też [publiczne demo bonusu](https://froxyy-dev.github.io/lockedin-terminarz/). Do prezentacji przygotowaliśmy [14 slajdów](LockedIn-PZPN-repo/prezentacja/Kolejka-pokaz.pdf), [pełny PDF](LockedIn-PZPN-repo/prezentacja/Kolejka.pdf) i [scenariusz](LockedIn-PZPN-repo/prezentacja/Scenariusz.md).
 
 ## Testy
 

@@ -16,6 +16,12 @@ Na ostateczną ocenę składają się testy ukryte i do 55 pkt za aplikację, ko
 
 W etapie 2 solver minimalizuje przerwy (K3), uwzględnia pauzy (K4) i naprawia terminarz po zmianach w trakcie sezonu (K23). Zachowuje rozegrane mecze i minimalizuje liczbę par, którym zmieniono kolejkę lub gospodarza. API pokazuje najlepsze wyniki z prób. Jeden test K3 osiągnął pełną ocenę po ponowieniu. Kolejność danych może wpłynąć na jakość osiągniętą w limicie czasu.
 
+## Interaktywny terminarz
+
+[Publiczne demo](https://froxyy-dev.github.io/lockedin-terminarz/) pokazuje sezon po wycofaniu Lecha. Porównaj 13. kolejkę przed zmianami i po nich albo wybierz **Bonus**, żeby zobaczyć wszystkie osiem zmian i uzasadnienie minimum. Wersja publiczna otwiera też gotowy JSON z listą `matches` bez wysyłania pliku na serwer.
+
+Po uruchomieniu lokalnym przycisk **Ułóż terminarz** pozwala przeliczyć przykłady i własne pliki z listą `teams`. Osobny [panel decyzji TV](http://127.0.0.1:8765/classic) umożliwia edycję warunków oraz sprawdzanie proponowanych korekt.
+
 ## Pierwsze uruchomienie
 
 Polecenia wykonuj w katalogu `LockedIn-PZPN-repo`. Sprawdziliśmy Python 3.12. Instalacja zależności wymaga dostępu do pakietów. Solver i panel po instalacji działają lokalnie, bez klucza i bez internetu.
@@ -43,7 +49,7 @@ python solver.py --input examples/conflict.json --output out/conflict.json
 python solver.py --input examples/odd7.json --output out/odd7.json
 ```
 
-`check.py` sprawdza terminarze `FEASIBLE`. Do oceny sprzeczności na testach jawnych służy walidator jury. [Przykłady](examples/) i [przykładowe wyniki](sample-results/) mają te same nazwy plików. W przypadku `base.json` pole `scored` jest pominięte, więc program kończy po znalezieniu poprawnego terminarza. Panel domyślnie włącza minimalizację przerw.
+`check.py` sprawdza terminarze `FEASIBLE`. Do oceny sprzeczności na testach jawnych służy walidator jury. [Przykłady](examples/) i [przykładowe wyniki](sample-results/) mają te same nazwy plików. W przypadku `base.json` pole `scored` jest pominięte, więc program kończy po znalezieniu poprawnego terminarza. Klasyczny panel domyślnie włącza minimalizację przerw.
 
 ## Sprawdzenie rozwiązania offline
 
@@ -100,7 +106,7 @@ Podstawowy budżet CLI wraz z importami wynosi 9,1 s dla maksymalnie ośmiu dru�
 |---|---|
 | [KONTEKST.md](KONTEKST.md) | Stan prac, decyzje, zakres i pomysły na kolejne iteracje |
 | [solver.py](solver.py), [check.py](check.py) | Model CP-SAT, dowodzenie sprzeczności, niezależna kontrola terminarzy |
-| [server.py](server.py), [index.html](index.html) | Lokalny panel operatora, sugestie korekt i CSV |
+| [web/](web/), [server.py](server.py), [index.html](index.html) | Lokalny panel operatora, sugestie korekt i CSV |
 | `pzpn2026/` | Oryginalny pakiet PZPN po rozpakowaniu, w tym indeks testów |
 | [reports/](reports/), `results/` | Raporty i lokalnie wygenerowane wyniki |
 | [docs/API.md](docs/API.md) | Odczyt stanu oraz opcjonalne wysyłanie wyników do jury |

@@ -18,7 +18,7 @@ W etapie 2 solver minimalizuje przerwy (K3), uwzględnia pauzy (K4) i naprawia t
 
 ## Interaktywny terminarz
 
-[Publiczne demo](https://froxyy-dev.github.io/lockedin-terminarz/) pokazuje sezon po wycofaniu Lecha. Porównaj 13. kolejkę przed zmianami i po nich albo wybierz **Bonus**, żeby zobaczyć wszystkie osiem zmian i uzasadnienie minimum. Wersja publiczna otwiera też gotowy JSON z listą `matches` bez wysyłania pliku na serwer.
+[Lokalne demo](http://127.0.0.1:8765/) pokazuje sezon po wycofaniu Lecha. Porównaj 13. kolejkę przed zmianami i po nich albo wybierz **Bonus**, żeby zobaczyć wszystkie osiem zmian i uzasadnienie minimum. Publikacja na GitHub Pages jest wyłączona.
 
 Po uruchomieniu lokalnym przycisk **Ułóż terminarz** pozwala przeliczyć przykłady i własne pliki z listą `teams`. Osobny [panel decyzji TV](http://127.0.0.1:8765/classic) umożliwia edycję warunków oraz sprawdzanie proponowanych korekt.
 

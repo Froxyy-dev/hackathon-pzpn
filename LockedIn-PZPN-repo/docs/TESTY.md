@@ -317,3 +317,11 @@ Przed dodaniem wspólnego modelu z rolami przypadek 79000 dla 25 klubów kończy
 `python verify_role_groups.py` wywołuje `solve` przy budżecie 1 s i wymusza błąd, gdyby program spróbował zbudować pełny model `Season`. Przy 9, 16, 17, 20, 24 i 25 klubach na ziarnach 84000–84099 wszystkie 600 prób z generatorów `odd_instance` i `split_instance` zwróciło poprawny plan. Sprawdzamy również, czy funkcja przekazała go do zapisu dokładnie raz i podała właściwą liczbę przerw.
 
 Na kolejnych dziesięciu ziarnach 84100–84109 dla tych samych rozmiarów porównaliśmy wyniki przy PYTHONHASHSEED równym 1 oraz 551. Wszystkie 60 par wyników miało identyczny SHA-256 po serializacji JSON z posortowanymi kluczami. To kontrola powtarzalności badanych przypadków. Limit czasu i wielowątkowa optymalizacja mogą wpływać na inne wyniki.
+
+## Gęste transmisje w K3
+
+`python verify_dense.py` porównuje `dense_start` z przeglądem wszystkich 6 układów dat dla czterech klubów oraz 720 układów dla sześciu klubów. W każdym zgodnym z terminami TV układzie sprawdzamy wszystkie dopuszczalne przez TV ustawienia gospodarzy, także dla lig z rewanżami. Zgadzało się 61 minimów i 99 sprzeczności na 160 wejściach.
+
+[Porównanie pierwszych planów v23 i v24](../reports/k3-dense-v24.csv) obejmuje ziarna 87000–87039 i 16, 20, 24 kluby. Gdy ostatnią cyfrą ziarna jest 6–9, stosujemy `shuffled_instance`, w innych przypadkach `dense_instance` z `random_density=True`. Bierzemy próby z co najmniej 66% par w TV. W każdej z 91 zakwalifikowanych prób udział wyniósł co najmniej dwie trzecie. Wywołanie `solve` ma budżet 6 s i kończy pomiar przy pierwszym wyniku przekazanym do zapisu. V24 uzyskała mniej przerw w 12 próbach, tyle samo w 78 i o dwie więcej w jednej. Suma czasów spadła z 74,45 s do 37,17 s. Wersje uruchamiano równolegle przy zmiennym obciążeniu komputera. To porównanie dostępności pierwszego rozwiązania, bez pomiaru końcowego optimum.
+
+W osobnej próbie na ziarnach 89000–89079 przy progu dwóch trzecich i pełnym wywołaniu `solve` z budżetem 6 s wszystkie 196 zwróconych planów przeszło walidację.

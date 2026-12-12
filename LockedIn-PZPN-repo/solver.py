@@ -489,9 +489,26 @@ class Quality:
         self.consider(x.extract(solver.value))
         return True
 
+    def dense_start(self, until):
+        """Pełny model K3 z minimalizacją przerw i relaksacją liniową."""
+        self.prepare()
+        model = self.x.model.clone()
+        model.minimize(sum(self.counts))
+        if monotonic() >= until:
+            return cp.UNKNOWN
+        probe = engine(until-monotonic())
+        probe.parameters.cp_model_probing_level = 0
+        probe.parameters.max_presolve_iterations = 1
+        probe.parameters.linearization_level = 2
+        status = probe.solve(model)
+        if status in SUCCESS:
+            self.consider(self.x.extract(probe.value))
+        return status
+
     def bounded_start(self, until, short_budget=False):
         """Szukaj pierwszego terminarza z limitem przerw na klub w jesieni."""
-        self.prepare()
+        if not self.prepared:
+            self.prepare()
         bounds = self.forced_breaks()
         fixed_pairs = {frozenset(p["teams"]) for p in self.x.d.get("tv_picks", [])}
         now = monotonic()
@@ -2250,6 +2267,16 @@ def solve(data, seconds=None, on_result=None):
             if split:
                 quality.consider(split, published=True)
             remaining = end - monotonic()
+            # Dwie transmisje tej samej pary w obu rundach liczymy raz.
+            fixed = {frozenset(p["teams"]) for p in data.get("tv_picks", [])}
+            if remaining > 2 and 3*len(fixed) >= 2*len(season.pairs):
+                status = quality.dense_start(monotonic()+min(4.5, 0.32*remaining))
+                if status == cp.OPTIMAL:
+                    return result
+                if status == cp.FEASIBLE:
+                    quality.improve(end)
+                    return result
+                remaining = end-monotonic()
             until = monotonic() + min(2.6, 0.45 * remaining)
             if quality.bounded_start(until, short_budget=remaining < 7) or split:
                 quality.improve(end)

@@ -202,3 +202,9 @@ Jeżeli nie wykryto kompletnej grupy, szukamy co najmniej trzech par z identyczn
 Jeżeli konstrukcja wynikająca z ograniczeń par i metoda kołowa nie dały terminarza, `group_from_roles` sprawdza jeszcze hipotezę o meczach międzygrupowych na końcu rundy. Przy kolejnych przesunięciach gospodarzem jest na przemian jedna lub druga grupa. Gospodarz wskazany przez TV lub obowiązek gry u siebie pozwalają więc ustalić stronę klubu. Rewanże odwracają role. W lidze parzystej podobnie działa zamknięcie stadionu. W nieparzystej klub może wtedy pauzować, dlatego taki wniosek pomijamy.
 
 Sprzeczność przypisań wyklucza tylko ten szablon. Pełny model może nadal znaleźć rozwiązanie. Po walidacji planu dwugrupowego program od razu przekazuje wynik do zapisu. Dopiero potem w K3 przy dostatecznym budżecie powstaje pełny model jakości. Pierwszy wynik pozostaje dostępny, dopóki solver nie znajdzie lepszego.
+
+## Bezpośrednia minimalizacja przy gęstych transmisjach w v24
+
+W K3 przy ustaleniu co najmniej dwóch trzecich różnych par przez TV i ponad dwóch sekundach na dalsze obliczenia funkcja `dense_start` minimalizuje łączną liczbę przerw w pełnym modelu. Włącza relaksację liniową CP-SAT na poziomie 2. Ta próba ma do 32% pozostałego czasu i najwyżej 4,5 s. Nie wprowadzamy indywidualnych ograniczeń na liczbę przerw. Wybór gospodarzy i dat następuje w jednym modelu z aktywnymi regułami wejściowymi.
+
+Status OPTIMAL kończy wyszukiwanie. Przy FEASIBLE zachowujemy najlepszy poprawny wynik i kontynuujemy optymalizację. Jeżeli próba nie znalazła planu, solver może skorzystać z wcześniejszych metod. Gdy nie uda się znaleźć rozwiązania, ustalenie konfliktu nadal wymaga oddzielnej procedury.

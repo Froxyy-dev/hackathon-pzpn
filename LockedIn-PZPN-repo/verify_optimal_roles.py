@@ -97,16 +97,25 @@ if __name__ == "__main__":
     cli.add_argument("--reverse", action="store_true")
     cli.add_argument("--first-only", action="store_true",
                      help="Przerwij po pierwszym planie, zanim solver rozpocznie poprawki")
-    cli.add_argument("--sweep", action="store_true",
+    distribution = cli.add_mutually_exclusive_group()
+    distribution.add_argument("--sparse", action="store_true",
+                              help="Od n/2 do n/2+4 transmisji, co cztery ligi odwróć sezon")
+    distribution.add_argument("--sweep", action="store_true",
                      help="Zmieniaj liczbę transmisji od n do n+25 co 5 oraz odwracaj co drugi blok czterech lig")
     args = cli.parse_args()
-    if args.sweep and args.reverse:
-        cli.error("--sweep sam zmienia kierunek sezonu")
+    varying = args.sweep or args.sparse
+    if varying and args.reverse:
+        cli.error("--sweep i --sparse samodzielnie zmieniają kierunek sezonu")
     failures = 0
     for seed in range(args.start, args.start+args.count):
         legs = 1 + (seed % 2 ^ seed // 4 % 2)
-        reverse = bool(seed // 4 % 2) if args.sweep else args.reverse
-        broadcasts = args.size + 5 * (seed % 6) if args.sweep else args.size * (1 + seed % 4)
+        reverse = bool(seed // 4 % 2) if varying else args.reverse
+        if args.sparse:
+            broadcasts = args.size // 2 + seed % 5
+        elif args.sweep:
+            broadcasts = args.size + 5 * (seed % 6)
+        else:
+            broadcasts = args.size * (1 + seed % 4)
         data, games = optimal(args.size, seed, legs, broadcasts, reverse=reverse)
         ref = measure(data, games)
         try:
@@ -121,7 +130,7 @@ if __name__ == "__main__":
         except ValueError as exc:
             failures += 1
             keep, note = True, str(exc)
-        if args.sweep:
+        if varying:
             note = f"TV {broadcasts}, odwrócony {int(reverse)}, {note}"
         print(seed, legs, note, flush=True)
         if args.feed and keep:
@@ -129,6 +138,8 @@ if __name__ == "__main__":
             family = "optimal_roles_reverse" if args.reverse else "optimal_roles_mixed"
             if args.sweep:
                 family = "optimal_roles_sweep"
+            elif args.sparse:
+                family = "optimal_roles_sparse"
             enqueue(data, games, family, seed,
                     "Niezależne skojarzenia przy minimalnej liczbie przerw i transmisjach TV.", note)
     raise SystemExit(int(failures > 0))

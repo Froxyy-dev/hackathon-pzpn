@@ -7,6 +7,61 @@ from stress import dense_instance, measure
 
 
 class FirstPlanTest(unittest.TestCase):
+    def test_minimum_from_groups_ends_before_full_model(self):
+        from verify_fresh import circle
+        names = [str(i) for i in range(16)]
+        data = dict(teams=names, legs=1, scored=["K3"])
+        plan = circle(names, 1)
+        with patch("solver.planning.construct_schedule", return_value=(plan, "groups")), \
+                patch("solver.planning.Season", side_effect=AssertionError):
+            result = solve(data, 18.5)
+        self.assertEqual(result["penalties"]["breaks"], 14)
+
+    def test_minimum_after_host_change_ends_before_full_model(self):
+        from verify_fresh import circle
+        names = [str(i) for i in range(16)]
+        data = dict(teams=names, legs=1, scored=["K3"])
+        best = circle(names, 1)
+        plan = best.copy()
+        game = best[0]
+        plan[0] = dict(game, home=game["away"], away=game["home"])
+        costs = []
+        with patch("solver.planning.construct_schedule", return_value=(plan, "sparse_circle")), \
+                patch("solver.planning.orient_dates", return_value=best), \
+                patch("solver.planning.Season", side_effect=AssertionError):
+            solve(data, 18.5, lambda answer: costs.append(answer["penalties"]["breaks"]))
+        self.assertEqual(len(costs), 2)
+        self.assertGreater(costs[0], costs[1])
+        self.assertEqual(costs[1], 14)
+
+    def test_exact_attempt_keeps_plan_if_no_improvement(self):
+        from solver.k3 import K3Quality
+        from verify_fresh import circle
+        names = [str(i) for i in range(16)]
+        plan = circle(names, 1)
+        game = plan[0]
+        plan[0] = dict(game, home=game["away"], away=game["home"])
+        pick = dict(id="tv", teams=[game["home"], game["away"]], round=1)
+        data = dict(teams=names, legs=1, scored=["K3"], tv_picks=[pick])
+        for method, seconds, extra, expected in [
+            ("groups", 18.5, [], True),
+            ("sparse_circle", 18.5, [], True),
+            ("permuted_circle", 18.5, [], True),
+            ("groups", 18.5, [dict(id="B", team=plan[0]["away"], rounds=[1])], False),
+            ("groups", 5, [], False),
+        ]:
+            with self.subTest(method=method, seconds=seconds, extra=extra):
+                saved = []
+                with patch("solver.planning.construct_schedule", return_value=(plan, method)), \
+                        patch("solver.planning.orient_dates", return_value=None), \
+                        patch.object(K3Quality, "paired_start", return_value=False) as attempt, \
+                        patch.object(K3Quality, "bounded_start", return_value=False), \
+                        patch.object(K3Quality, "improve", return_value=None):
+                    result = solve(dict(data, home_forbidden=extra), seconds, saved.append)
+                self.assertEqual(attempt.called, expected)
+                self.assertEqual(saved, [result])
+                self.assertEqual(result["matches"], plan)
+
     def test_permuted_circle_before_cp(self):
         class Published(Exception):
             pass

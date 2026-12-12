@@ -24,7 +24,7 @@ Zacznij od [`solve()`](solver/planning.py#L22). Funkcja zwraca ostatnią zapisan
 |---|---|
 | Jak para klubów dostaje termin i gospodarza? | [`Season`](solver/model.py#L10) buduje zmienne, [`add_inputs`](solver/model.py#L69) dodaje wymagania z JSON. |
 | Co dzieje się po nieudanej próbie? | [`schedule_season`](solver/planning.py#L47) przechodzi od konstrukcji do pełnego modelu. [`hard_search`](solver/model.py#L146) sprawdza wykonalność i redukuje konflikt. |
-| Jak minimalizujemy serie dom–dom i wyjazd–wyjazd w K3? | [`solve_k3`](solver/planning.py#L214) wybiera sposób szukania planu. [K3Quality](solver/k3.py) nakłada limity przerw. [`Quality.consider`](solver/quality.py#L30) sprawdza, czy nowy wynik jest lepszy. |
+| Jak minimalizujemy serie dom–dom i wyjazd–wyjazd w K3? | [`solve_k3`](solver/planning.py#L216) wybiera sposób szukania planu. [K3Quality](solver/k3.py) nakłada limity przerw. [`Quality.consider`](solver/quality.py#L30) sprawdza, czy nowy wynik jest lepszy. |
 | Jak przydzielamy pauzy w K4? | [`restricted_schedule`](solver/matchings.py#L116) traktuje pauzę jako mecz z dodatkowym klubem. Pełny model ma osobne zmienne pauz. |
 | Jak chronimy rozegrane mecze w K23? | [`repair`](solver/repairs.py#L220) zamraża historię i liczy zmiany w przyszłych kolejkach. |
 

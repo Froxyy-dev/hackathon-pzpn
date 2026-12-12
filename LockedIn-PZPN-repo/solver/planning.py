@@ -81,10 +81,12 @@ def schedule_season(data, end, seconds, publish):
             if scored == ["K4"] or strategy == "rotation":
                 return
             minimum = (len(data["teams"]) - 2) * (3 if data.get("legs") == 2 else 1)
-            if strategy == "sparse_circle" and cost == minimum:
+            if cost == minimum:
                 return
             if strategy in ("sparse_circle", "permuted_circle") and end - monotonic() > 0.2:
-                initial = improve_hosts(data, initial, cost, end, publish)
+                initial, cost = improve_hosts(data, initial, cost, end, publish)
+                if cost == minimum:
+                    return
             if end - monotonic() <= 2:
                 return
 
@@ -200,15 +202,15 @@ def improve_hosts(data, games, cost, end, publish):
     """Przy zachowanych datach akceptuj tylko poprawne zmiany zmniejszające koszt."""
     other = orient_dates(data, games, min(end, monotonic() + 0.6), minimize_breaks=True)
     if not other:
-        return games
+        return games, cost
     try:
         improved = validate(data, other)["breaks"]
     except ValueError:
-        return games
+        return games, cost
     if improved >= cost:
-        return games
+        return games, cost
     publish(dict(status="FEASIBLE", matches=other, penalties={"breaks": improved}, conflict=[]))
-    return other
+    return other, improved
 
 
 def solve_k3(season, initial, strategy, end, publish):
@@ -231,16 +233,18 @@ def solve_k3(season, initial, strategy, end, publish):
             return True
         remaining = end - monotonic()
 
-    # Próba minimum zwykle dostaje do jednej czwartej czasu. W dużej
-    # lidze z samymi transmisjami drugi układ par może dostać osobny zapas.
-    if not initial and season.n >= 16 and remaining > 7:
+    # Koło lub podział na grupy daje szybki plan, czasem powyżej minimum.
+    # Przy samych transmisjach wciąż warto wypróbować oba układy par
+    # kolejek. Zachowujemy wcześniej zapisany wynik do czasu poprawy.
+    tv_only = not any(season.d.get(field) for field in HARD if field != "tv_picks")
+    if (not initial or tv_only) and season.n >= 16 and remaining > 7:
         budget = 1.45
         if season.n >= 24 and (many_opponents or not season.d.get("forbidden_match")):
             budget = min(4.5, 0.25 * remaining)
         start = end - remaining
         retry_until = None
         if (season.n >= 24 and remaining >= 15 and 0 < len(fixed) <= 2 * season.n
-                and not any(season.d.get(field) for field in HARD if field != "tv_picks")):
+                and tv_only):
             retry_until = start + min(budget + 2.8, 0.4 * remaining)
         if quality.paired_start(start + budget, flexible_clubs=0, retry_until=retry_until):
             return True

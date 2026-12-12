@@ -409,7 +409,16 @@ class Quality:
         if not short_budget:
             attempts.append(([1] * self.x.n, 0.27, False))
         if until - monotonic() >= 1.65 and 0 in bounds and any(bounds):
-            attempts.append(([2 if bound else 1 for bound in bounds], 0.42, True))
+            adaptive = [2 if bound else 1 for bound in bounds]
+            # Dodatkowa próba z ciaśniejszym limitem dla części klubów.
+            # Tylko przy bound == 1 wybór między 1 a 2 zmienia ograniczenie.
+            if until - monotonic() >= 1.95 and bounds.count(1) >= 2:
+                groups = {i % 2 for i, bound in enumerate(bounds) if bound == 1}
+                # Pomiń duplikat wariantu adaptacyjnego lub już użytej jedynki.
+                if 0 in groups and (short_budget or 1 in groups):
+                    partial = [limit if i % 2 else 1 for i, limit in enumerate(adaptive)]
+                    attempts.append((partial, 0.23, True))
+            attempts.append((adaptive, 0.42, True))
         # Pozostały czas oddaj limitowi 2. Limit 3 sprawdzamy tylko wtedy,
         # gdy poprzednia próba skończyła się wcześniej, np. po dowodzie.
         attempts.append(([2] * self.x.n, 1.0, False))

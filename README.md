@@ -24,10 +24,10 @@ W głównym katalogu repozytorium wyświetl wersje i otwórz wybrany tag w osobn
 ```bash
 git fetch origin --tags
 git tag --list
-git worktree add --detach ../pzpn-backup solver-v1
+git worktree add --detach ../pzpn-backup solver-v4
 ```
 
-Wersję otworzysz w `../pzpn-backup/LockedIn-PZPN-repo`. Jeśli chcesz ją dalej rozwijać, w nowym katalogu wykonaj `git switch -c rozwoj-z-v1`.
+Wersję otworzysz w `../pzpn-backup/LockedIn-PZPN-repo`. Jeśli chcesz ją dalej rozwijać, w nowym katalogu wykonaj `git switch -c rozwoj-z-v4`.
 
 ## Zapisane wersje
 
@@ -38,6 +38,7 @@ Wersję otworzysz w `../pzpn-backup/LockedIn-PZPN-repo`. Jeśli chcesz ją dalej
 | `kolejka-v2` | Pełny projekt z panelem, prezentacją i kodem solver-v2 | 45/45, 195/195 pkt |
 | `solver-v3` | Pełny projekt z szybszym wyszukiwaniem dla nieparzystych lig K4 | 45/45, 195/195 pkt |
 | `solver-v4` | Wykrywanie sprzecznych pauz w K4 przed uruchomieniem CP-SAT | 45/45, 195/195 pkt |
+| `solver-v5` | Dodatkowa próba CP-SAT z limitami przerw dla części klubów w K3 | 45/45, 195/195 pkt |
 
 Tagi wskazują konkretne wersje programu. Raporty dotyczą testów jawnych, ostateczna ocena zależy też od testów ukrytych i jury.
 

@@ -141,3 +141,13 @@ Gdy zmiany TV dotyczą trzech terminów, przegląd w `round_trade` uwzględnia d
 W [sześciu przypadkach wymuszonej podwójnej pauzy](../reports/k4-hall.csv) mierzyliśmy czas od wejścia do solve do pierwszego raportu i do końca wyszukiwania przy budżecie 5 s. Dla 25 klubów poprzednia wersja publikowała pierwszy dowód po około 0,24 s i kończyła redukcję konfliktu po około 3,8 s. Wersja ze skojarzeniem kończyła w czasie poniżej 1 ms. Pomiar nie obejmuje startu procesu i importów. Dla innych rodzajów sprzeczności nadal potrzebny może być CP-SAT.
 
 [Porównanie na ligach wykonalnych](../reports/k4-odd-groups.csv) obejmuje ziarna 10500–10539 i rozmiary 9, 17 i 25. Dla każdego rozmiaru użyto `python stress.py --odd-groups --size 25 --seed 10500 --count 40 --seconds 3 --output out/odd-25.jsonl`, zmieniając rozmiar i nazwę wyjścia. Obie wersje uzyskały 120/120. Serie prowadzono przy różnym obciążeniu, więc czasów nie należy interpretować jako izolowanego kosztu skojarzenia.
+
+### K3 i dodatkowa próba z limitem jednej przerwy dla części klubów
+
+W [porównaniu pierwszych terminarzy](../reports/k3-partial.csv) mierzymy wyłącznie `bounded_start`, bez rotacji, pełnego przeszukiwania i późniejszej poprawy. Koszt oznacza liczbę przerw w całym sezonie. Kolumna `witness` opisuje znany poprawny terminarz generatora, który nie jest przekazywany do solvera. Czas liczony jest od utworzenia obiektu Quality z gotowym modelem Season, bez końcowej kontroli w walidatorze.
+
+W serii 12000–12015 dla 16, 20 i 24 klubów obie wersje znalazły 48/48 planów. Suma przerw spadła z 2272 do 2158. W 25 ligach wynik był lepszy, w 20 taki sam, w trzech gorszy o dwie przerwy. Średni czas wzrósł z 0,25 do 0,31 s. Pierwszą serię wykonano na prototypie z równoważnym zapisem warunku pomijania powtórzeń.
+
+Aby odtworzyć pojedynczy wiersz w obu wersjach, uruchom np. `python verify_starts.py --size 16 --seed 12000 --count 1 --repeat 1 --split --short`. Pomiń `--split` dla generatora mixed oraz `--short` dla budżetu 2,6 s. Skrypt dolicza czas budowy Season. Obciążenie procesora wpływa na to, która próba zdąży się zakończyć.
+
+W drugiej serii (`hard`) użyto ostatecznego kodu i 22 lig mixed po 24 kluby. Obie wersje uzyskały 22/22. Suma przerw spadła z 1538 do 1502, z poprawą w sześciu przypadkach i remisem w szesnastu. Najdłuższy zmierzony start w v5 trwał 1,182 s. Wyniki obu serii dotyczą pierwszego planu z tej procedury i nie gwarantują poprawy końcowej punktacji.

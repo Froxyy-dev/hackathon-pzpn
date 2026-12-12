@@ -7,6 +7,7 @@ from ortools.sat.python import cp_model as cp
 
 from check import validate
 
+from .bounds import break_lower_bound
 from .model import SUCCESS, Season, engine
 from .orientation import orient_dates
 
@@ -210,14 +211,10 @@ class Quality:
         """Nadwyżka wymuszona przez role względem granicy ligi parzystej."""
         if "K3" not in self.x.scored or self.x.n % 2:
             return 0
-        bounds = self.forced_breaks()
-        # Co najwyżej dwa kluby mogą mieć zero przerw. Pozostałe
-        # płacą za co najmniej jedną, nawet przy braku ustalonych ról.
-        required = [max(1, count) for count in bounds]
-        if self.x.legs == 2:
-            required = [2 * count + count % 2 for count in required]
-        lower = sum(required) - min(2, bounds.count(0)) * self.scale
-        return lower + lower % 2 - self.minimum
+        phases = self.fixed_phases()
+        if not any(phases):
+            return 0
+        return break_lower_bound(phases, self.x.r, self.x.legs) - self.minimum
 
     def alternating_block(self):
         """Szukaj n/2 kolejek o wspólnej naprzemienności wszystkich klubów."""
@@ -440,7 +437,10 @@ class Quality:
                 model.minimize(sum(self.counts))
                 solver.parameters.stop_after_first_solution = True
             if prefer_alternation:
-                breaks = [flag for row in self.first for flag in row]
+                # Najpierw chroń naprzemienność klubów z najmniejszą
+                # liczbą wymuszonych przerw. Remisy rozstrzyga kolejność wejścia.
+                clubs = sorted(range(self.x.n), key=bounds.__getitem__)
+                breaks = [flag for i in clubs for flag in self.first[i]]
                 model.add_decision_strategy(breaks, cp.CHOOSE_FIRST, cp.SELECT_MIN_VALUE)
                 solver.parameters.search_branching = cp.FIXED_SEARCH
             status = solver.solve(model)
@@ -559,7 +559,7 @@ class Quality:
         class Incumbent(cp.CpSolverSolutionCallback):
             def on_solution_callback(self):
                 quality.consider(x.extract(self.value))
-                if quality.best[0] == 0:
+                if quality.best[0] <= floor:
                     self.stop_search()
 
         s = engine(end-monotonic(), workers=2)

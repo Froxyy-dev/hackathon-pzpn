@@ -45,6 +45,18 @@ Niepowodzenie pojedynczej konstrukcji pozwala wypróbować kolejną. Status `INF
 
 ## Dwa przykłady decyzji solvera
 
-**K3. Co jeśli klub musi grać dwa razy z rzędu u siebie?** W [bounded_start](quality.py#L403) każda flaga przerwy oznacza dwie kolejne takie same role. Dla pary meczów domowych flaga musi wynosić 1. Gdy układ ról wymusza co najmniej dwie przerwy w którymś klubie i transmisje ustalają mniej niż połowę par, przed pierwszym zapisem możemy poprosić CP-SAT, aby dla kolejnych flag próbował najpierw 0. Solver może się cofnąć i wybrać 1. Po przekroczeniu czasu próby kolejne podejście używa domyślnej kolejności. W krótkim trybie od razu używamy domyślnej kolejności.
+**K3. Co jeśli klub musi grać dwa razy z rzędu u siebie?** W [bounded_start](quality.py#L400) każda flaga przerwy oznacza dwie kolejne takie same role. Dla pary meczów domowych flaga musi wynosić 1. Gdy układ ról wymusza co najmniej dwie przerwy w którymś klubie i transmisje ustalają mniej niż połowę par, przed pierwszym zapisem możemy poprosić CP-SAT, aby dla kolejnych flag próbował najpierw 0. Solver może się cofnąć i wybrać 1. Po przekroczeniu czasu próby kolejne podejście używa domyślnej kolejności. W krótkim trybie od razu używamy domyślnej kolejności.
 
 **K4. Co jeśli każda para ma kilka równie dobrych terminów?** W [likely_dates](matchings.py#L221) liczymy udział pary w ważonych skojarzeniach danej kolejki. Przy trzech klubach i pauzie, bez zakazów i z równymi wagami, każda para ma w każdej kolejce udział 1/3. Żadna data nie przekracza progu 1/2. Zaczynamy od dat najbliższych progowi. W dwóch kolejnych próbach zwiększamy wagę jednej wybranej daty i zmniejszamy wagi pozostałych dat tej pary. Co trzecią próbę zmieniamy wagi wszystkich par, używając stałego ziarna. Te preferencje dotyczą wyłącznie obliczania udziałów. W modelu CP-SAT nadal dostępne są wszystkie dozwolone daty. Każdy uzyskany układ dat przechodzi kontrolę pokrycia, przydział gospodarzy i walidację pełnego planu. Jeśli ta droga zawiedzie i pozostał czas, [restricted_schedule](matchings.py#L169) uruchamia model CP-SAT.
+
+## Kiedy można skończyć optymalizację K3?
+
+Dla ligi parzystej bez pauz [bounds.py](bounds.py) oblicza dolną granicę liczby przerw. Jeżeli sprawdzony plan osiąga tę wartość, dalsze szukanie mniejszej liczby przerw jest zbędne.
+
+Przykład z czterema klubami pokazuje, co daje bilans kolejki. Jeżeli A i B muszą zagrać dwa razy z rzędu u siebie, C i D w tych samych kolejkach muszą grać na wyjeździe. Z dwóch narzuconych przerw wynikają dwie kolejne.
+
+W każdej kolejce połowa klubów ma fazę 1. W nieparzystych kolejkach są to gospodarze, w parzystych goście. Pozostanie w fazie 1 oznacza naprzemienną grę. Gdy jeden klub opuszcza tę grupę, drugi musi do niej dołączyć. Taka zamiana oznacza dwie przerwy.
+
+[balanced_breaks](bounds.py#L5) znajduje najmniejszą liczbę zamian przez przepływ o minimalnym koszcie. Zachowanie klubu w grupie kosztuje 0, zamiana kosztuje 1. Model uwzględnia ustalone role i liczbę gospodarzy. Pomija część ograniczeń pełnego terminarza, więc wyznacza dolną granicę. [break_lower_bound](bounds.py) uwzględnia też, że dwa kluby o identycznych rolach przez całą jesień nie mogłyby rozegrać bezpośredniego spotkania.
+
+W sezonie z rewanżami klub z k przerwami jesienią ma łącznie 2k + (k mod 2) przerw. Ostatni składnik odpowiada za styk rund. Każda dodatkowa przerwa jesienią może usunąć najwyżej jedną przerwę na styku. Szczegóły pomiaru i kontroli opisuje [raport K3](../reports/k3-v46.md).

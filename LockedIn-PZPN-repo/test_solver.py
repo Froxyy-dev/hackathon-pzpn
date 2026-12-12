@@ -665,6 +665,28 @@ class SolverTests(unittest.TestCase):
                 quality = Quality(Season(data), self.fail)
                 self.assertEqual(quality.forced_breaks(), [1, 1, 0, 0, 0, 0, 0, 0])
 
+    def test_balanced_rounds_force_opposite_breaks(self):
+        from solver.bounds import balanced_breaks, break_lower_bound
+
+        # A i B grają u siebie w obu kolejkach. Zatem C i D muszą
+        # dwukrotnie zagrać na wyjeździe, choć ich role nie są podane.
+        phases = [[(0, 1), (1, 0)], [(0, 1), (1, 0)], [], []]
+        self.assertEqual(balanced_breaks(phases, 3), 4)
+        self.assertEqual(break_lower_bound(phases, 3, 1), 4)
+        data = case(teams=list("ABCD"), scored=["K3"], home_required=[
+            dict(id=club, team=club, rounds=[1, 2]) for club in "AB"])
+        quality = Quality(Season(data), self.fail)
+        self.assertEqual(quality.minimum + quality.minimum_slack(), 4)
+
+    def test_zero_break_clubs_need_opposite_phases(self):
+        from solver.bounds import break_lower_bound
+
+        # Tylko dwa kluby mogą uniknąć przerw. Oba mają tę samą fazę,
+        # więc przynajmniej jeden z nich musi zmienić ją przed ich meczem.
+        phases = [[(0, 1)], [(0, 1)], [(0, 0), (1, 1)], [(0, 0), (2, 1)]]
+        self.assertEqual(break_lower_bound(phases, 3, 1), 4)
+        self.assertGreaterEqual(break_lower_bound(phases, 3, 2), 10)
+
     def test_break_lower_bound_never_excludes_witness(self):
         from stress import mixed_instance, split_instance
 

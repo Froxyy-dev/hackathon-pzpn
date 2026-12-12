@@ -36,7 +36,9 @@ def matching_layers(n, pairs, banned, until):
             size = available.bit_count()
             if size < low:
                 low, node, choices = size, i, available
-                if size == 0:
+                # Jedyny rywal jest wymuszony. Jeśli inny klub nie ma
+                # rywala, wyjdzie to przy sprawdzaniu reszty skojarzenia.
+                if size <= 1:
                     break
         here = -1
         while choices:
@@ -91,39 +93,68 @@ def matching_marginals(n, layers, weights):
 def matching_support(n, pairs, layers, until):
     """Policz skojarzenia zawierające pojedyncze mecze i pary meczów."""
     size = len(pairs)
-    # Liczba ścieżek do węzła od korzenia jego kolejki.
-    prefix = [1]*n
+    # Od korzenia do liści. Każda ścieżka w grafie jednej kolejki
+    # odpowiada jednemu skojarzeniu. Zbieramy też używane w niej mecze.
+    prefix = [1] * n
     levels = []
+    matches = [set() for _ in range(n)]
     for layer in reversed(layers):
+        if monotonic() >= until:
+            return None
         parent, child, edge = layer.tolist()
         levels.append((prefix, parent, child, edge))
-        counts = [0]*(1+max(child))
+        counts = [0] * (1 + max(child))
         for i, j in zip(parent, child):
             counts[j] += prefix[i]
         prefix = counts
-    # Przy wyborze meczu znamy liczbę prefiksów. Połącz każdy z nich
-    # z każdym dokończeniem zawierającym dany drugi mecz.
-    together = [{} for _ in range(n)]
-    totals = [1]*n
-    suffix = [{} for _ in range(n)]
+        for e in set(edge):
+            t, k = divmod(e, size)
+            matches[t].add(k)
+
+    # Na liściach prefix[t] to liczba wszystkich skojarzeń kolejki t.
+    # Żaden licznik meczów nie przekroczy tego ograniczenia. Możemy
+    # więc dodawać całe wiersze jako liczby całkowite bez przeniesień
+    # pomiędzy polami. Każda kolejka ma własną numerację pól.
+    width = max(prefix).bit_length()
+    mask = (1 << width) - 1
+    shift = [0] * (n * size)
+    for t, row in enumerate(matches):
+        for index, k in enumerate(row):
+            shift[t * size + k] = index * width
+
+    # Od liści do korzenia. suffix[j] zawiera liczniki meczów we
+    # wszystkich dokończeniach ścieżki od węzła j. Każdy prefiks
+    # dochodzący do i można połączyć z każdym takim dokończeniem.
+    totals = [1] * n
+    suffix = [0] * n
+    joint = [0] * (n * size)
     for prefix, parent, child, edge in reversed(levels):
         if monotonic() >= until:
             return None
-        sums = [0]*len(prefix)
-        rows = [{} for _ in prefix]
+        sums = [0] * len(prefix)
+        rows = [0] * len(prefix)
         for i, j, e in zip(parent, child, edge):
-            t, k = divmod(e, size)
             sums[i] += totals[j]
-            row = rows[i]
-            row[k] = row.get(k, 0) + totals[j]
-            joint = together[t]
-            count = prefix[i]
-            for other, value in suffix[j].items():
-                row[other] = row.get(other, 0) + value
-                key = (k, other) if k < other else (other, k)
-                joint[key] = joint.get(key, 0) + count*value
+            rows[i] += suffix[j] + (totals[j] << shift[e])
+            joint[e] += prefix[i] * suffix[j]
         totals, suffix = sums, rows
-    return suffix, together
+
+    # Ten sam mecz może występować przed lub po drugim na różnych
+    # ścieżkach. Obie kolejności składają się na jeden licznik pary.
+    singles = [{} for _ in range(n)]
+    together = [{} for _ in range(n)]
+    for t, row in enumerate(matches):
+        if monotonic() >= until:
+            return None
+        for k in row:
+            e = t * size + k
+            singles[t][k] = (suffix[t] >> shift[e]) & mask
+            for other in row:
+                count = (joint[e] >> shift[t * size + other]) & mask
+                if count:
+                    key = (k, other) if k < other else (other, k)
+                    together[t][key] = together[t].get(key, 0) + count
+    return singles, together
 
 
 def supported_dates(n, pairs, layers, until):

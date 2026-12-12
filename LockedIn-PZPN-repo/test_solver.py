@@ -96,6 +96,41 @@ class SolverTests(unittest.TestCase):
         self.assertEqual(together, doubles)
         self.assertIsNone(matching_support(n, pairs, layers, monotonic()-1))
 
+    def test_matching_counters_at_power_of_two(self):
+        from itertools import combinations
+        from solver import matching_layers, matching_support
+
+        # Stały mecz i rozłączny cykl długości cztery. Cykl można
+        # pokryć na dwa sposoby, a mecz 0–1 należy do obu skojarzeń.
+        pairs = list(combinations(range(6), 2))
+        allowed = {(0, 1), (2, 3), (3, 4), (4, 5), (2, 5)}
+        banned = [set() if pair in allowed else set(range(5)) for pair in pairs]
+        layers = matching_layers(5, pairs, banned, monotonic()+2)
+        singles, joint = matching_support(5, pairs, layers, monotonic()+2)
+        for t in range(5):
+            self.assertEqual(singles[t][0], 2)
+            self.assertEqual(sum(singles[t].values()), 6)
+            self.assertEqual(sum(joint[t].values()), 6)
+            for pair in allowed - {(0, 1)}:
+                k = pairs.index(pair)
+                self.assertEqual(singles[t][k], 1)
+                self.assertEqual(joint[t][0, k], 1)
+
+    def test_matching_counters_for_complete_graph(self):
+        from itertools import combinations
+        from solver import matching_layers, matching_support
+
+        # Dziesięć wierzchołków wraz z pauzą. Po wskazaniu jednego
+        # meczu zostaje 7·5·3 skojarzeń, po dwóch rozłącznych 5·3.
+        pairs = list(combinations(range(10), 2))
+        layers = matching_layers(9, pairs, [()] * len(pairs), monotonic()+2)
+        singles, joint = matching_support(9, pairs, layers, monotonic()+2)
+        for t in range(9):
+            self.assertEqual(singles[t], dict.fromkeys(range(len(pairs)), 105))
+            for a, b in combinations(range(len(pairs)), 2):
+                disjoint = set(pairs[a]).isdisjoint(pairs[b])
+                self.assertEqual(joint[t].get((a, b), 0), 15 if disjoint else 0)
+
     def test_restricted_dates_with_roles_preserves_original_lists(self):
         from verify_restricted_dates import restricted_dates, measure
 

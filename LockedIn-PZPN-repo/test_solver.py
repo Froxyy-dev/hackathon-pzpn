@@ -184,6 +184,25 @@ class SolverTests(unittest.TestCase):
         self.assertEqual(trial[pairs.index((0, 5))], {1, 2, 3, 4})
         self.assertEqual(banned[pairs.index((0, 5))], {1})
 
+    def test_large_bye_trial_uses_weights_then_exact_search(self):
+        from unittest.mock import patch
+        from solver.matchings import try_byes
+
+        for weighted in ([0], None):
+            with self.subTest(weighted=weighted), \
+                    patch("solver.matchings.matching_layers", return_value=[1]), \
+                    patch("solver.matchings.likely_dates", return_value=weighted) as weights, \
+                    patch("solver.matchings.supported_dates", return_value=[1]) as exact:
+                until = monotonic() + 2
+                dates = try_byes(25, [(0, 25)], [set()], {(0, 0), (0, 1)}, until)
+                weights.assert_called_once_with(25, [(0, 25)], [1], until)
+                if weighted:
+                    exact.assert_not_called()
+                    self.assertEqual(dates, weighted)
+                else:
+                    exact.assert_called_once_with(25, [(0, 25)], [1], until)
+                    self.assertEqual(dates, [1])
+
     def test_round_support_counts_every_matching_and_joint_occurrence(self):
         from collections import Counter
         from itertools import combinations

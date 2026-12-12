@@ -182,23 +182,30 @@ Dla $k=4$ klub mający czterech dozwolonych rywali w danej kolejce wykorzystuje 
 
 Jeżeli A i B mogą zagrać w trzech terminach, do czterech planów brakuje jednego wystąpienia tego meczu. Gdy oba kluby mają wspólne wolne miejsce tylko w kolejce 7, zajmujemy je dla powtórki. To może rozstrzygnąć kolejną parę. Kończymy, gdy żaden kolejny wybór nie wynika z tej reguły. Dopuszczamy niepełne pokrycie. Niektóre miejsca mogą pozostać wolne.
 
-[Próba z proponowanymi pauzami](../solver/matchings.py#L426) pozwala pauzować tylko w miejscach, które pozostały wolne. CP-SAT szuka jednego planu z uwzględnieniem transmisji i zakazów stadionowych. Każdy wynik wymaga doboru gospodarzy i walidacji. Po niepowodzeniu przywracamy wszystkie legalne daty. Wykluczenia w tej próbie nie służą do dowodzenia sprzeczności.
+[Próba z proponowanymi pauzami](../solver/matchings.py#L283) pozwala pauzować tylko w miejscach, które pozostały wolne. Przed wyborem planu uwzględniamy transmisje i zakazy stadionowe. Każdy wynik wymaga doboru gospodarzy i walidacji. Po niepowodzeniu przywracamy wszystkie legalne daty. Wykluczenia w tej próbie nie służą do dowodzenia sprzeczności.
 
-Próbę wykonujemy dla lig do 17 klubów, przy $3 \le k \le 5$ i ponad sekundzie zapasu. Na wybór dat z ograniczonymi pauzami przeznaczamy do 40% pozostałego czasu metody, maksymalnie 5 s. [Pomiary K4](../reports/k4-v59.md) obejmują też większe ligi.
+Próbę wykonujemy dla nieparzystych lig do 25 klubów, przy $3 \le k \le 5$ i ponad sekundzie zapasu. Budżet liczymy od czasu pozostałego na wybór terminów.
+
+| Liczba klubów | Pierwsza próba z ograniczonymi pauzami | Limit tej próby |
+|---|---|---|
+| do 17 | CP-SAT z implikacjami między meczami | 40%, najwyżej 5 s |
+| 19–25 | Ważenie skojarzeń, potem CP-SAT, jeśli brakuje dat i został czas | 60%, najwyżej 8 s |
+
+[Pomiary dla 17 klubów](../reports/k4-v59.md) i [pomiary dla 25 klubów](../reports/k4-v60.md) pokazują, kiedy zawężenie pomaga.
 
 ### Wybór dat meczów
 
-Przy budowaniu list terminów [restrict_stadium_dates](../solver/matchings.py#L398) łączy ograniczenia z obu rund. Jeżeli w kolejce 1 klub A musi grać u siebie, a B nie może grać u siebie w lustrzanym rewanżu, A i B nie mogą się wtedy spotkać. Oba kluby musiałyby być gospodarzami jesienią. A nie może też pauzować. B może pauzować, bo zakaz gry u siebie nie wymaga rozegrania meczu.
+Przy budowaniu list terminów [restrict_stadium_dates](../solver/matchings.py#L255) łączy ograniczenia z obu rund. Jeżeli w kolejce 1 klub A musi grać u siebie, a B nie może grać u siebie w lustrzanym rewanżu, A i B nie mogą się wtedy spotkać. Oba kluby musiałyby być gospodarzami jesienią. A nie może też pauzować. B może pauzować, bo zakaz gry u siebie nie wymaga rozegrania meczu.
 
 Po tych wykluczeniach liczymy średnią liczbę dostępnych terminów na parę, pomijając pauzy. Przy średniej do pięciu sprawdzamy skojarzenia. Gdy obowiązują tylko wymagania i zakazy gry u siebie, transmisje lub zakazy terminów spotkań, przeznaczamy na tę metodę do 78% pozostałego czasu. Dodatkowe reguły bezpieczeństwa albo odstępu między meczami wymagają zachowania większej części czasu na pełny model. Wtedy próba dostaje do 30% czasu i najwyżej dwie sekundy.
 
-W [likely_dates](../solver/matchings.py#L333) zaczynamy od 80 kroków z równymi wagami początkowymi. W lidze z 25 klubami następną próbą jest do 450 kroków z cyklicznie zmienianym tłumieniem. Dopiero potem wyróżniamy pojedyncze daty. Na wszystkie próby z wagami przeznaczamy do 80% czasu pozostałego po budowie grafu skojarzeń, najwyżej 9 s. W mniejszych ligach próby z wyróżnionymi datami są wcześniej, długie przebiegi mają do 250 kroków, a budżet wynosi 16% i najwyżej 1,8 s. W obu wariantach pierwsze 60 kroków może korzystać z całego czasu metody skojarzeń. Pozostały czas wykorzystuje CP-SAT.
+W [likely_dates](../solver/matchings.py#L190) zaczynamy od 80 kroków z równymi wagami początkowymi. W lidze z 25 klubami następną próbą jest do 450 kroków z cyklicznie zmienianym tłumieniem. Dopiero potem wyróżniamy pojedyncze daty. Na wszystkie próby z wagami przeznaczamy do 80% czasu pozostałego po budowie grafu skojarzeń, najwyżej 9 s. W mniejszych ligach próby z wyróżnionymi datami są wcześniej, długie przebiegi mają do 250 kroków, a budżet wynosi 16% i najwyżej 1,8 s. W obu wariantach pierwsze 60 kroków może korzystać z całego czasu metody skojarzeń. Pozostały czas wykorzystuje CP-SAT.
 
-W [matching_support](../solver/matchings.py#L94) liczba ścieżek z korzenia do liścia daje liczbę skojarzeń danej kolejki. Każdy licznik wystąpień meczu lub dwóch meczów jest co najwyżej tak duży. Możemy więc zapisać wiele liczników w jednej liczbie całkowitej, rezerwując dla każdego tyle bitów, ile potrzeba do zapisania największej liczby skojarzeń. [Przykład i pomiary](../reports/k4-v55.md) pokazują, dlaczego operacje na całych wierszach zachowują dokładne wyniki.
+W [matching_support](../solver/matching_dp.py#L90) liczba ścieżek z korzenia do liścia daje liczbę skojarzeń danej kolejki. Każdy licznik wystąpień meczu lub dwóch meczów jest co najwyżej tak duży. Możemy więc zapisać wiele liczników w jednej liczbie całkowitej, rezerwując dla każdego tyle bitów, ile potrzeba do zapisania największej liczby skojarzeń. [Przykład i pomiary](../reports/k4-v55.md) pokazują, dlaczego operacje na całych wierszach zachowują dokładne wyniki.
 
-Gdy nie uda się przypisać dat na podstawie wag skojarzeń, [supported_dates](../solver/matchings.py#L161) tworzy model wyboru terminów. Dla każdej pary wymagamy dokładnie jednej daty, a dla każdego klubu jednego meczu lub pauzy w każdej kolejce. Jeżeli w danej kolejce żadne skojarzenie nie zawiera jednocześnie meczów A i B, dodajemy warunek ¬A ∨ ¬B. Gdy każde skojarzenie z A zawiera B, dodajemy implikację A ⇒ B.
+Gdy nie uda się przypisać dat na podstawie wag skojarzeń, [supported_dates](../solver/matchings.py#L16) tworzy model wyboru terminów. Dla każdej pary wymagamy dokładnie jednej daty, a dla każdego klubu jednego meczu lub pauzy w każdej kolejce. Jeżeli w danej kolejce żadne skojarzenie nie zawiera jednocześnie meczów A i B, dodajemy warunek ¬A ∨ ¬B. Gdy każde skojarzenie z A zawiera B, dodajemy implikację A ⇒ B.
 
-[search_dates](../solver/matchings.py#L202) uruchamia dwie jednowątkowe próby CP-SAT z tymi samymi ograniczeniami. Pierwsza używa zwykłych ustawień wyszukiwania dat. Druga wyłącza upraszczanie SAT podczas wyszukiwania i blokowanie restartów. Gdy pozostaje mniej niż sekunda, limit stosu wyklucza drugi wątek albo nie można go utworzyć, działa tylko pierwsza próba. Obie mają ten sam termin zakończenia. Kolejność ukończenia zależy od obciążenia maszyny i może zmienić wybrany terminarz.
+[search_dates](../solver/matchings.py#L57) uruchamia dwie jednowątkowe próby CP-SAT z tymi samymi ograniczeniami. Pierwsza używa zwykłych ustawień wyszukiwania dat. Druga wyłącza upraszczanie SAT podczas wyszukiwania i blokowanie restartów. Gdy pozostaje mniej niż sekunda, limit stosu wyklucza drugi wątek albo nie można go utworzyć, działa tylko pierwsza próba. Obie mają ten sam termin zakończenia. Kolejność ukończenia zależy od obciążenia maszyny i może zmienić wybrany terminarz.
 
 Znalezione daty muszą jeszcze przejść kontrolę pokrycia, przydział gospodarzy i walidację pełnego planu. Brak wyniku uruchamia kolejne ścieżki w budżecie sezonu. Nawet jeśli jedna próba CP-SAT wykluczy wszystkie daty w tym modelu, do ogłoszenia konfliktu stosujemy zwykłą procedurę z identyfikatorami reguł.
 

@@ -8,6 +8,16 @@ from solver import solve
 answer = solve(data, seconds=5)
 ```
 
+## Jak prześledzić jeden wynik
+
+Weź `K3_01.input.json` z pakietu organizatorów. W [pomiarze v59](../reports/timing-v59.csv) pierwszy zapis miał 22 przerwy, a ostatni 18. Żeby prześledzić tę zmianę w debuggerze, ustaw trzy punkty przerwania.
+
+1. W [schedule_season](planning.py#L46) sprawdź `initial` i `strategy` po wywołaniu `construct_schedule`. Gdy uda się od razu zbudować terminarz, można go zapisać przed utworzeniem pełnego modelu.
+2. W [publish](planning.py#L28) obejrzyj `answer["penalties"]` dla każdej odpowiedzi `FEASIBLE`. Stos wywołań pokaże, która metoda znalazła plan. Pierwszy zapis zabezpiecza wynik na wypadek wyczerpania czasu.
+3. W [improve](quality.py#L195) sprawdź, jaki koszt ma już zapisany terminarz i ile czasu zostało. Gdy osiągniemy dolną granicę wcześniej, solver może w ogóle nie wejść do tej funkcji.
+
+Przydatny punkt odniesienia to K4. W tym trybie po udanej konstrukcji z pauzami `schedule_season` zapisuje wynik i kończy pracę. W K23 punktem wyjścia jest poprzedni terminarz, a kosztem liczba zmienionych meczów.
+
 ## Ścieżki obliczeń
 
 | Zadanie | Kolejność czytania |
@@ -15,7 +25,7 @@ answer = solve(data, seconds=5)
 | Nowy sezon | [schedule_season](planning.py#L46) wybiera konstrukcję. Jeśli trzeba, [Season](model.py#L10) buduje pełny model, a [hard_search](model.py#L146) rozstrzyga wykonalność. |
 | K3, minimalizacja przerw | [solve_k3](planning.py#L202) przydziela czas na pierwszy plan. [K3Quality](k3.py) szuka pierwszego planu z limitem przerw. Dziedziczy po [Quality](quality.py), która sprawdza wyniki i szuka poprawy. |
 | K5 i L5, przerwy w lidze parzystej | [try_rotation](planning.py#L114) sprawdza wzorzec z minimalną liczbą przerw, gdy nie ma premii K6–K8. [Porównanie wersji](../reports/league-v47.md) pokazuje wpływ na wyniki. |
-| K4, liga z pauzami | [conflicts.py](conflicts.py) sprawdza warunki konieczne. [matchings.py](matchings.py) uzgadnia terminy spotkań przy małej liczbie dostępnych dat. |
+| K4, liga z pauzami | [conflicts.py](conflicts.py) sprawdza warunki konieczne. [matchings.py](matchings.py#L115) uzgadnia terminy całego sezonu. [matching_dp.py](matching_dp.py) opisuje dopuszczalne zestawy meczów w pojedynczej kolejce. |
 | K23, zmiana w trakcie sezonu | [repair](repairs.py#L272) zachowuje rozegrane mecze. [trades.py](trades.py) wyklucza niedopuszczalne daty i szuka zamian wśród przyszłych kolejek. |
 
 ## Wspólne elementy
@@ -46,12 +56,20 @@ Niepowodzenie pojedynczej konstrukcji pozwala wypróbować kolejną. Status `INF
 
 ## Ile czasu zajmuje pierwszy plan, a ile poprawianie?
 
-[Profil wykonania](../reports/timing-v56.csv) rozdziela czas do pierwszego poprawnego zapisu i całkowity czas pracy. Ich różnica obejmuje dalsze szukanie oraz obsługę wyniku. Kolumna `validate_ms` podaje medianę z 25 niezależnych kontroli końcowego planu w milisekundach.
+[Profil wykonania v59](../reports/timing-v59.csv) rozdziela czas do pierwszego poprawnego zapisu i całkowity czas pracy. Ich różnica obejmuje dalsze szukanie oraz obsługę wyniku. Kolumna `validate_ms` podaje medianę z 25 niezależnych kontroli końcowego planu w milisekundach.
 
 1. [prepare](quality.py#L42) dodaje do modelu zmienne opisujące przerwy i kary.
 2. W K3 metody [paired_start](k3.py#L107) i [bounded_start](k3.py#L214) szukają pierwszego terminarza na kopiach modelu. [Przykład dla sześciu klubów](../reports/k3-v49.md) pokazuje, kiedy można na tym skończyć.
 3. [consider](quality.py#L30) sprawdza każdą propozycję i zapamiętuje najlepszą. Tę samą funkcję wywołujemy przy pierwszym wyniku i przy poprawkach.
 4. [improve](quality.py#L195) próbuje obniżyć koszt, jeśli jest jeszcze czas i istnieje szansa na poprawę. Naprawą rozpoczętego sezonu K23 zajmuje się osobno [repairs.py](repairs.py).
+
+Aby powtórzyć pomiar z katalogu projektu, uruchom w Bashu
+
+```bash
+python profile_solver.py pzpn2026/tests/{K3,K4,K23}/*_0[12].input.json
+```
+
+Czas do pierwszego zapisu obejmuje pracę solvera do wywołania funkcji odbierającej wynik. Uruchomienie interpretera i zapis na dysku są poza pomiarem. Liczba prób oraz wynik mogą zależeć od obciążenia maszyny.
 
 ## Dwa przykłady decyzji solvera
 
@@ -59,9 +77,9 @@ Niepowodzenie pojedynczej konstrukcji pozwala wypróbować kolejną. Status `INF
 
 **K4. Co ogranicza pauzy?** [Algorytm wyboru pauz](bye_dates.py) szacuje, w których terminach klubowi zostaje wolne miejsce po uwzględnieniu dostępnych rywali. [Przykład](../docs/ALGORYTM.md#jak-znaleźć-prawdopodobne-terminy-pauz) pokazuje, jak otrzymujemy propozycje pauz i kiedy wracamy do pełnego wyboru.
 
-**K4. Czy zakaz gry u siebie oznacza wyjazd?** W lidze z pauzami klub może też nie grać. [Filtr dat](matchings.py#L398) zachowuje tę możliwość. Przy obowiązku gry u siebie usuwa pauzę w danej kolejce. [Porównanie wariantów](../reports/k4-v52.md) pokazuje wpływ tych reguł i czasu przeznaczonego na wybór dat.
+**K4. Czy zakaz gry u siebie oznacza wyjazd?** W lidze z pauzami klub może też nie grać. [Filtr dat](matchings.py#L255) zachowuje tę możliwość. Przy obowiązku gry u siebie usuwa pauzę w danej kolejce. [Porównanie wariantów](../reports/k4-v52.md) pokazuje wpływ tych reguł i czasu przeznaczonego na wybór dat.
 
-**K4. Co jeśli każda para ma kilka równie dobrych terminów?** W [likely_dates](matchings.py#L333) liczymy udział pary w ważonych skojarzeniach danej kolejki. Przy trzech klubach i pauzie, bez zakazów i z równymi wagami, każda para ma w każdej kolejce udział 1/3. Żadna data nie przekracza progu 1/2. Po pierwszym przebiegu zapamiętujemy daty najbliższe progowi. W dwóch krótkich próbach zwiększamy wagę jednej takiej daty i zmniejszamy wagi pozostałych dat tej pary. W długiej próbie zaczynamy z równymi wagami. Dla 25 klubów ta długa próba poprzedza obie krótkie, dla mniejszych lig następuje po nich. [Porównanie kolejności prób](../reports/k4-v56.md) opisuje wyniki. Na końcu sprawdzamy inne wagi generowane ze stałym ziarnem. W każdym cyklu 50 kroków stopniowo zwiększamy wpływ nowych informacji, po czym znów dajemy większą wagę poprzedniemu stanowi. Te preferencje dotyczą wyłącznie obliczania udziałów. W modelu CP-SAT nadal dostępne są wszystkie dozwolone daty. Każdy uzyskany układ dat przechodzi kontrolę pokrycia, przydział gospodarzy i walidację pełnego planu. Jeśli ta droga zawiedzie i pozostał czas, [restricted_schedule](matchings.py#L260) uruchamia model CP-SAT. [search_dates](matchings.py#L202) może uruchomić dwie strategie na kopiach tego samego modelu. Po uzyskaniu odpowiedzi zatrzymuje drugą próbę. [Porównanie strategii](../reports/k4-v51.md) obejmuje również przypadki bez rozwiązania w limicie czasu. [Raport K4](../reports/k4-v48.md) zawiera wyniki porównania i nieudane próby.
+**K4. Co jeśli każda para ma kilka równie dobrych terminów?** W [likely_dates](matchings.py#L190) liczymy udział pary w ważonych skojarzeniach danej kolejki. Przy trzech klubach i pauzie, bez zakazów i z równymi wagami, każda para ma w każdej kolejce udział 1/3. Żadna data nie przekracza progu 1/2. Po pierwszym przebiegu zapamiętujemy daty najbliższe progowi. W dwóch krótkich próbach zwiększamy wagę jednej takiej daty i zmniejszamy wagi pozostałych dat tej pary. W długiej próbie zaczynamy z równymi wagami. Dla 25 klubów ta długa próba poprzedza obie krótkie, dla mniejszych lig następuje po nich. [Porównanie kolejności prób](../reports/k4-v56.md) opisuje wyniki. Na końcu sprawdzamy inne wagi generowane ze stałym ziarnem. W każdym cyklu 50 kroków stopniowo zwiększamy wpływ nowych informacji, po czym znów dajemy większą wagę poprzedniemu stanowi. Te preferencje dotyczą wyłącznie obliczania udziałów. W modelu CP-SAT nadal dostępne są wszystkie dozwolone daty. Każdy uzyskany układ dat przechodzi kontrolę pokrycia, przydział gospodarzy i walidację pełnego planu. Jeśli ta droga zawiedzie i pozostał czas, [restricted_schedule](matchings.py#L115) uruchamia model CP-SAT. [search_dates](matchings.py#L57) może uruchomić dwie strategie na kopiach tego samego modelu. Po uzyskaniu odpowiedzi zatrzymuje drugą próbę. [Porównanie strategii](../reports/k4-v51.md) obejmuje również przypadki bez rozwiązania w limicie czasu. [Raport K4](../reports/k4-v48.md) zawiera wyniki porównania i nieudane próby.
 
 ## Jak przebiega poprawianie planu?
 

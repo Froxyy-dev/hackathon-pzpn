@@ -45,6 +45,7 @@ Wersję otworzysz w `../pzpn-backup/LockedIn-PZPN-repo`. Jeśli chcesz ją dalej
 | `solver-v9` | K23 z dolną granicą kosztu naprawy w 4–6 kolejkach | 45/45, 195/195 pkt |
 | `solver-v10` | Zapasowa naprawa K23 i relaksacja liniowa dla sześciu kolejek | 45/45, 195/195 pkt |
 | `solver-v11` | Bitowy przegląd terminów i porównanie kosztów gospodarzy w K23 | 45/45, 195/195 pkt |
+| `solver-v12` | K4, dowody sprzeczności z liczby dostępnych gospodarzy i par | 45/45, 195/195 pkt |
 
 Tagi wskazują konkretne wersje programu. Raporty dotyczą testów jawnych, ostateczna ocena zależy też od testów ukrytych i jury.
 

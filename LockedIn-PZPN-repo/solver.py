@@ -1389,10 +1389,37 @@ def bye_conflict(data):
     for pick in data.get("tv_picks", []):
         t = (pick["round"] - 1) % n
         for club in pick["teams"]:
-            busy[t].setdefault(club, pick["id"])
+            busy[t].setdefault(club, (pick["id"],))
     for rule in data.get("home_required", []):
         for number in rule["rounds"]:
-            busy[(number - 1) % n].setdefault(rule["team"], rule["id"])
+            busy[(number - 1) % n].setdefault(rule["team"], (rule["id"],))
+
+    closed = [{} for _ in range(n * data.get("legs", 1))]
+    for rule in data.get("home_forbidden", []):
+        for number in rule["rounds"]:
+            closed[number-1].setdefault(rule["team"], rule["id"])
+
+    # Jeżeli obie daty pary lustrzanej są niedostępne, klub musi
+    # pauzować. Każdy mecz wymagałby roli gospodarza w jednej z dat.
+    for t in range(len(closed)-n):
+        for club in teams:
+            if club in closed[t] and club in closed[t+n]:
+                reason = (closed[t][club], closed[t+n][club])
+                for other in teams:
+                    if other != club:
+                        busy[t].setdefault(other, reason)
+
+    # Każda kolejka wymaga dokładnie n//2 gospodarzy. Gdy zostaje
+    # dokładnie tyle otwartych stadionów, żaden z tych klubów nie pauzuje.
+    limit = n - n//2
+    for t, blocked in enumerate(closed):
+        if len(blocked) > limit:
+            return sorted(set(list(blocked.values())[:limit+1]))
+        if len(blocked) == limit:
+            reason = tuple(blocked.values())
+            for club in teams:
+                if club not in blocked:
+                    busy[t % n].setdefault(club, reason)
 
     owner = {}
 
@@ -1413,7 +1440,36 @@ def bye_conflict(data):
             # Każdy osiągalny klub ma już swoją kolejkę. Razem z t
             # jest o jedną kolejkę więcej niż klubów (warunek Halla).
             # Do dowodu wystarczają blokady wszystkich pozostałych klubów.
-            ids = {busy[r][team] for r in rounds for team in teams if team not in clubs}
+            ids = {rule for r in rounds for team in teams if team not in clubs
+                   for rule in busy[r][team]}
+            return sorted(ids)
+    return None
+
+
+def group_conflict(data):
+    """K4. Czy grupa musi zagrać więcej spotkań wewnętrznych niż ma par?"""
+    teams = set(data["teams"])
+    n = len(teams)
+    fixed = [{} for _ in range(n)]
+    for pick in data.get("tv_picks", []):
+        # Obie transmisje lustrzanej pary zajmują tylko jeden mecz w rundzie.
+        fixed[(pick["round"] - 1) % n].setdefault(frozenset(pick["teams"]), pick["id"])
+
+    # Sprawdzamy grupy pozostawione poza transmisjami w danej kolejce.
+    for row in fixed:
+        if not row:
+            continue
+        group = teams.difference(*row)
+        m = len(group)
+        needed = 0
+        ids = []
+        for games in fixed:
+            outside = [key for pair, key in games.items() if pair.isdisjoint(group)]
+            # Jeden mecz obsługuje jednego członka grupy, wewnętrzny dwóch.
+            needed += max(0, m - n//2 + len(outside))
+            ids.extend(outside)
+        # Każdy z m klubów raz pauzuje i może spotkać każdy inny tylko raz.
+        if needed - m > m*(m-1)//2:
             return sorted(ids)
     return None
 
@@ -1443,7 +1499,7 @@ def solve(data, seconds=None, on_result=None):
                          and streak >= (3 if mirrored else 2))
         odd_league = data.get("scored") == ["K4"] and n % 2 == 1
         if odd_league:
-            conflict = bye_conflict(data)
+            conflict = bye_conflict(data) or group_conflict(data)
             if conflict:
                 publish({"status": "INFEASIBLE_PROVEN", "conflict": conflict})
                 return result

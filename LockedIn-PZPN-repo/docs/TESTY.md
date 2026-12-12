@@ -217,3 +217,7 @@ W pomiarach cykli porównywano też wersję sprzed dodatkowej kontroli sprzeczno
 [Pełne trzy sekundy](../reports/k23-bit-full.csv) sprawdziliśmy na 16 kolejnych wejściach z ziarnami 35000–35003, dla 16 i 25 klubów oraz obu generatorów. Suma kosztów pierwszych planów spadła z 263 do 260, końcowych wzrosła z 252 do 253. Różnica dotyczyła jednego cyklu dla 25 klubów i ziarna 35000. Po pierwszej publikacji sprawdziliśmy również zachowanie pliku w `python verify_interrupt.py --seed 35200 --count 3`. Wszystkie 15 plików przeszło walidację, w tym 14 po wymuszonym zatrzymaniu procesu.
 
 W powtórzeniu cyklu 35000 z budżetem 17 s obie wersje zakończyły z kosztem 13. Wersja v10 publikowała kolejno 18, 15, 14 i 13 zmian, a v11 kolejno 15, 14 i 13. Czasy i przebieg późniejszego wyszukiwania mogą zależeć od obciążenia maszyny.
+
+### K4, kontrola dowodów sprzeczności
+
+`python verify_capacity.py` generuje 1000 zestawów transmisji i zakazów gry u siebie dla 5 klubów. Dla każdego zwróconego dowodu zachowuje tylko wskazane reguły i sprawdza wszystkie 720 układów par wraz z możliwością wyboru gospodarzy. Osobny przypadek dla 9 klubów sprawdza limit par i unikanie podwójnego liczenia transmisji rewanżu.

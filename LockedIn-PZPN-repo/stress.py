@@ -332,7 +332,7 @@ def main():
     parser.add_argument("--cycle-length", type=int, choices=range(3, 7))
     variants.add_argument("--odd-groups", action="store_true", help="K4 with two odd groups")
     variants.add_argument("--split", action="store_true", help="K3 with two equal groups")
-    variants.add_argument("--dense", action="store_true", help="K3 with 40–100% of pairings fixed")
+    variants.add_argument("--dense", action="store_true", help="K3 with 40–100%% of pairings fixed")
     variants.add_argument("--mixed", action="store_true", help="Add multiple interacting hard constraints")
     parser.add_argument("--size", type=int, choices=sorted(set().union(*SIZES.values())),
                         help="Run only categories supporting this number of teams")

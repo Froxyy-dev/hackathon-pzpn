@@ -74,16 +74,24 @@ def matching_marginals(n, layers, weights):
     import numpy as np
 
     # Od liści do korzenia sumujemy iloczyny wag w każdej gałęzi.
-    mass = [np.ones(n)]
+    mass = np.ones(n)
+    branches = []
     for parent, child, edge in layers:
-        mass.append(np.bincount(parent, mass[-1][child]*weights[edge]))
-    # W drodze powrotnej liczymy udział wszystkich ścieżek przez krawędź.
-    flow = 1/mass.pop()
+        suffix = mass[child]
+        local = weights[edge]
+        branches.append((suffix, local))
+        mass = np.bincount(parent, suffix * local)
+
+    # Wracając wykorzystujemy te same wagi i sumy ścieżek. Zachowanie
+    # ich w kolejności przejść oszczędza dwa odczyty tablic przez indeksy.
+    flow = 1 / mass
     result = np.zeros_like(weights)
     for parent, child, edge in reversed(layers):
+        suffix, local = branches.pop()
         prefix = flow[parent]
-        result += np.bincount(edge, prefix*mass.pop()[child], minlength=weights.size)
-        flow = np.bincount(child, prefix*weights[edge])
+        result += np.bincount(edge, prefix * suffix, minlength=weights.size)
+        if branches:
+            flow = np.bincount(child, prefix * local)
     return result * weights
 
 

@@ -530,6 +530,29 @@ class SolverTests(unittest.TestCase):
             expected[t] /= total
         np.testing.assert_allclose(q, expected, atol=1e-12)
 
+    def test_round_marginals_preserve_weights_and_team_mass(self):
+        from itertools import combinations
+        import numpy as np
+        from solver import matching_layers, matching_marginals
+
+        n = 9
+        pairs = list(combinations(range(n+1), 2))
+        banned = [{k % n} for k in range(len(pairs))]
+        layers = matching_layers(n, pairs, banned, monotonic()+2)
+        rng = np.random.default_rng(42)
+        for _ in range(10):
+            weights = rng.choice([1e-10, 1., 1e10], size=n*len(pairs))
+            weights.setflags(write=False)
+            probabilities = matching_marginals(n, layers, weights).reshape(n, -1)
+            self.assertTrue(np.isfinite(probabilities).all())
+            self.assertTrue((probabilities >= 0).all())
+            for k in range(len(pairs)):
+                self.assertEqual(probabilities[k % n, k], 0)
+            for club in range(n+1):
+                indices = [k for k, pair in enumerate(pairs) if club in pair]
+                np.testing.assert_allclose(probabilities[:, indices].sum(axis=1),
+                                           1., rtol=0, atol=1e-12)
+
     def test_matching_restart_breaks_symmetry(self):
         from itertools import combinations
         from solver.matchings import likely_dates, matching_layers

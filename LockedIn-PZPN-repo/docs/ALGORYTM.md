@@ -209,7 +209,9 @@ W [likely_dates](../solver/matchings.py#L190) zaczynamy od 80 kroków z równymi
 
 W lidze z 25 klubami kolejna próba obejmuje do 450 kroków z cyklicznie zmienianym tłumieniem. Dopiero potem wyróżniamy pojedyncze daty. Na wszystkie próby z wagami przeznaczamy do 80% czasu pozostałego po budowie grafu skojarzeń, najwyżej 9 s. W mniejszych ligach próby z wyróżnionymi datami są wcześniej, długie przebiegi mają do 250 kroków, a budżet wynosi 16% i najwyżej 1,8 s. W obu wariantach pierwsze 60 kroków może korzystać z całego czasu metody skojarzeń. Pozostały czas wykorzystuje CP-SAT.
 
-W [matching_support](../solver/matching_dp.py#L90) liczba ścieżek z korzenia do liścia daje liczbę skojarzeń danej kolejki. Każdy licznik wystąpień meczu lub dwóch meczów jest co najwyżej tak duży. Możemy więc zapisać wiele liczników w jednej liczbie całkowitej, rezerwując dla każdego tyle bitów, ile potrzeba do zapisania największej liczby skojarzeń. [Przykład i pomiary](../reports/k4-v55.md) pokazują, dlaczego operacje na całych wierszach zachowują dokładne wyniki.
+W każdym kroku ważenia dwa razy przechodzimy przez graf skojarzeń. [Pomiary kosztu i dokładności](../reports/matching-v67.md) pokazują, które wartości można wykorzystać ponownie.
+
+W [matching_support](../solver/matching_dp.py#L98) liczba ścieżek z korzenia do liścia daje liczbę skojarzeń danej kolejki. Każdy licznik wystąpień meczu lub dwóch meczów jest co najwyżej tak duży. Możemy więc zapisać wiele liczników w jednej liczbie całkowitej, rezerwując dla każdego tyle bitów, ile potrzeba do zapisania największej liczby skojarzeń. [Przykład i pomiary](../reports/k4-v55.md) pokazują, dlaczego operacje na całych wierszach zachowują dokładne wyniki.
 
 Gdy nie uda się przypisać dat na podstawie wag skojarzeń, [supported_dates](../solver/matchings.py#L16) tworzy model wyboru terminów. Dla każdej pary wymagamy dokładnie jednej daty, a dla każdego klubu jednego meczu lub pauzy w każdej kolejce. Jeżeli w danej kolejce żadne skojarzenie nie zawiera jednocześnie meczów A i B, dodajemy warunek ¬A ∨ ¬B. Gdy każde skojarzenie z A zawiera B, dodajemy implikację A ⇒ B.
 

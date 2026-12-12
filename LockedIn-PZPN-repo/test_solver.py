@@ -25,6 +25,36 @@ def tv(key, r, a, b, home=None):
 
 
 class SolverTests(unittest.TestCase):
+    def test_forced_change_counts_once_even_if_date_moves(self):
+        from solver import repair_dates
+        from verify_fresh import circle
+
+        old = circle(list("ABCD"), 1)
+        g = next(m for m in old if m["round"] == 2)
+        # Zmiana daty jednej pary zamienia obie pełne kolejki.
+        data = case(teams=list("ABCD"), previous_schedule=old, played_rounds=1,
+                    home_forbidden=[dict(team=g["home"], rounds=[2])],
+                    home_required=[dict(team=g["away"], rounds=[2])])
+        def cost():
+            return repair_dates(data, {2, 3}, monotonic()+1, count_changes=True)[0]
+
+        self.assertEqual(cost(), 1)
+        data["new_tv_picks"] = [tv("T", 3, g["home"], g["away"])]
+        self.assertEqual(cost(), 4)
+
+    def test_all_hosts_forced_to_flip(self):
+        from solver import repair_dates
+        from verify_fresh import circle
+
+        teams = list("ABCDEFGHIJKL")
+        games = circle(teams, 1)
+        data = case(teams=teams, previous_schedule=games, played_rounds=1,
+                    home_forbidden=[dict(team=g["home"], rounds=[g["round"]])
+                                    for g in games if g["round"] > 1])
+        result = repair_dates(data, set(range(2, 12)), monotonic()+2,
+                              allow_feasible=True, count_changes=True)
+        self.assertEqual(result[0], 60)
+
     def test_exact_repair_cost_when_float_rounds_down(self):
         from unittest.mock import patch
         from solver import cp, orient_plan

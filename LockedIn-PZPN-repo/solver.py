@@ -1427,7 +1427,7 @@ def restrict_forced_runs(model, data, meetings, rounds):
                     model.add(sum(literals) <= limit-forced)
 
 
-def repair_dates(data, affected, until, *, allow_feasible=False, ceiling=None):
+def repair_dates(data, affected, until, *, allow_feasible=False, ceiling=None, count_changes=False):
     """Zwróć dolną granicę i pełny przydział dat, jeszcze bez wyboru gospodarzy."""
     rounds = sorted(affected)
     previous = {frozenset((g["home"], g["away"])): g["round"]
@@ -1444,6 +1444,11 @@ def repair_dates(data, affected, until, *, allow_feasible=False, ceiling=None):
     model = cp.CpModel()
     slots = {(team, t): [] for team in data["teams"] for t in rounds}
     meetings, costs = {}, []
+    forced = 0
+    closed = {(rule["team"], t) for rule in data.get("home_forbidden", [])
+              for t in rule["rounds"]}
+    required = {(rule["team"], t) for rule in data.get("home_required", [])
+                for t in rule["rounds"]}
     for g in data["previous_schedule"]:
         a, b, old = g["home"], g["away"], g["round"]
         if old not in affected:
@@ -1457,7 +1462,12 @@ def repair_dates(data, affected, until, *, allow_feasible=False, ceiling=None):
             if t in forbidden.get(pair, ()):
                 model.add(var == 0)
         model.add_exactly_one(row.values())
-        costs.append(~row[old])
+        # Gdy pierwotna rola jest zabroniona, koszt zmiany tej pary
+        # wynosi 1 niezależnie od terminu. Przesunięcie nic nie dopłaca.
+        if count_changes and ((a, old) in closed or (b, old) in required):
+            forced += 1
+        else:
+            costs.append(~row[old])
 
     # Pauzę w oknie może dostać jedynie zespół, który już w nim pauzował.
     byes = {t: [] for t in rounds}
@@ -1489,9 +1499,10 @@ def repair_dates(data, affected, until, *, allow_feasible=False, ceiling=None):
                     model.add_bool_or([~meetings[a][t], ~meetings[b][u]])
     if allow_feasible and len(rounds) >= 10:
         restrict_forced_runs(model, data, meetings, rounds)
+    cost = forced + sum(costs)
     if ceiling is not None:
-        model.add(sum(costs) < ceiling)
-    model.minimize(sum(costs))
+        model.add(cost < ceiling)
+    model.minimize(cost)
     remaining = until-monotonic()
     # Przy wielu możliwych terminach utrzymywanie starej daty po
     # kolei może ugrzęznąć. Zostaw część tego samego budżetu na
@@ -1502,7 +1513,8 @@ def repair_dates(data, affected, until, *, allow_feasible=False, ceiling=None):
     if allow_feasible and len(rounds) >= 10:
         # Duży model liniowy może nie zdążyć znaleźć przydziału. Najpierw
         # próbuj zachować kolejne pierwotne daty, potem rozstrzygaj nowe.
-        model.add_decision_strategy(costs, cp.CHOOSE_FIRST, cp.SELECT_MIN_VALUE)
+        if costs:
+            model.add_decision_strategy(costs, cp.CHOOSE_FIRST, cp.SELECT_MIN_VALUE)
         probe.parameters.search_branching = cp.FIXED_SEARCH
     elif allow_feasible:
         # Przy mniejszych oknach relaksacja liniowa dobrze prowadzi
@@ -1575,7 +1587,7 @@ def repair(data, end, publish):
         large = len(affected) > 6 or (len(affected) == 6 and len(data["teams"]) >= 20)
         budget = min(1.05, 0.18*remaining) if len(affected) > 6 else min(0.35, 0.06*remaining)
         dates = repair_dates(data, affected, monotonic() + budget,
-                             allow_feasible=large)
+                             allow_feasible=large, count_changes=large)
         if dates:
             lower, plan = dates
             candidate = orient_plan(data, plan, monotonic() + 0.08)

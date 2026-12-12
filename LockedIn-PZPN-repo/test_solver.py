@@ -96,6 +96,19 @@ class SolverTests(unittest.TestCase):
         self.assertEqual(together, doubles)
         self.assertIsNone(matching_support(n, pairs, layers, monotonic()-1))
 
+    def test_restricted_dates_with_roles_preserves_original_lists(self):
+        from verify_restricted_dates import restricted_dates, measure
+
+        for seed in (120, 121):
+            plain, _ = restricted_dates(9, seed, 3, 5)
+            data, games = restricted_dates(9, seed, 3, 5, roles=12)
+            measure(data, games)
+            for field in ("home_required", "home_forbidden"):
+                self.assertEqual(len(data.pop(field)), 12)
+            self.assertEqual(plain, data)
+        with self.assertRaises(ValueError):
+            restricted_dates(9, 120, 4, roles=37)
+
     def test_supported_dates_cover_pairs_and_byes(self):
         from itertools import combinations
         from solver import matching_layers, supported_dates
@@ -113,6 +126,54 @@ class SolverTests(unittest.TestCase):
         self.assertTrue(all(t not in ban for t, ban in zip(dates, banned)))
         self.assertEqual({(i, t) for pair, t in zip(pairs, dates) for i in pair},
                          {(i, t) for i in range(10) for t in range(9)})
+
+    def test_date_search_without_second_thread(self):
+        from unittest.mock import patch
+        from solver.matchings import search_dates, cp
+
+        model = cp.CpModel()
+        chosen = model.new_bool_var("")
+        model.add(chosen == 1)
+        with patch("threading.Thread.start", side_effect=RuntimeError) as start:
+            with patch("solver.matchings.worker_count", return_value=1):
+                self.assertEqual(search_dates(model, monotonic()+2).value(chosen), 1)
+            self.assertIsNone(search_dates(model, monotonic()-1))
+            self.assertEqual(search_dates(model, monotonic()+0.5).value(chosen), 1)
+            start.assert_not_called()
+            with patch("solver.matchings.worker_count", return_value=2):
+                self.assertEqual(search_dates(model, monotonic()+2).value(chosen), 1)
+            start.assert_called_once()
+
+    def test_date_search_preserves_answer_from_either_strategy(self):
+        from threading import Event
+        from unittest.mock import Mock, patch
+        from solver.matchings import search_dates, cp
+
+        for first_wins in (False, True):
+            with self.subTest(first_wins=first_wins):
+                first, second = Mock(), Mock()
+                winner, other = (first, second) if first_wins else (second, first)
+                ready, stopped = Event(), Event()
+
+                def wait_for_stop(model):
+                    ready.set()
+                    stopped.wait(2)
+                    return cp.UNKNOWN
+
+                def find_solution(model):
+                    ready.wait(2)
+                    return cp.FEASIBLE
+
+                other.solve.side_effect = wait_for_stop
+                other.stop_search.side_effect = stopped.set
+                winner.solve.side_effect = find_solution
+                with patch("solver.matchings.worker_count", return_value=2), \
+                     patch("solver.matchings.engine", side_effect=[first, second]):
+                    actual = search_dates(cp.CpModel(), monotonic()+4)
+                self.assertIs(actual, winner)
+                self.assertTrue(stopped.is_set())
+                self.assertFalse(second.parameters.use_sat_inprocessing)
+                self.assertFalse(second.parameters.use_blocking_restart)
 
     def test_round_marginals_match_weighted_enumeration(self):
         import numpy as np

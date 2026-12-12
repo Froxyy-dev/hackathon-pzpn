@@ -7,7 +7,7 @@ from ortools.sat.python import cp_model as cp
 
 from check import validate
 
-from .model import SUCCESS, engine
+from .model import SUCCESS, engine, worker_count
 from .orientation import orient_dates
 
 
@@ -161,11 +161,68 @@ def supported_dates(n, pairs, layers, until):
                 model.add_implication(b, a)
     for row in played:
         model.add_exactly_one([v for _, v in row])
-    probe = engine(until-monotonic())
-    probe.parameters.cp_model_probing_level = 0
-    if probe.solve(model) in SUCCESS:
-        return [next(t for t, v in row if probe.value(v)) for row in played]
-    return None
+    probe = search_dates(model, until)
+    if probe is None:
+        return None
+    return [next(t for t, v in row if probe.value(v)) for row in played]
+
+
+def search_dates(model, until):
+    """Przeszukaj te same daty dwiema strategiami CP-SAT.
+
+    Obie próby mają wspólny termin końcowy. Druga wyłącza upraszczanie
+    SAT w trakcie wyszukiwania i blokowanie restartów.
+    """
+    from threading import Event, Thread
+
+    primary = engine(until - monotonic())
+    primary.parameters.cp_model_probing_level = 0
+
+    def solve(probe, problem):
+        remaining = until - monotonic()
+        if remaining <= 0:
+            return None
+        probe.parameters.max_time_in_seconds = remaining
+        return probe.solve(problem)
+
+    if until - monotonic() < 1 or worker_count(2) == 1:
+        return primary if solve(primary, model) in SUCCESS else None
+
+    alternate = engine(until - monotonic())
+    alternate.parameters.cp_model_probing_level = 0
+    alternate.parameters.use_sat_inprocessing = False
+    alternate.parameters.use_blocking_restart = False
+    alternate_model = model.clone()
+    done = Event()
+    result = None
+
+    def run_alternate():
+        nonlocal result
+        if not done.is_set():
+            result = solve(alternate, alternate_model)
+            if result in SUCCESS or result == cp.INFEASIBLE:
+                while not done.is_set():
+                    primary.stop_search()
+                    done.wait(0.02)
+
+    thread = Thread(target=run_alternate)
+    try:
+        thread.start()
+    except RuntimeError:
+        # Przy braku zasobów na dodatkowy wątek zostaje zwykłe wyszukiwanie.
+        return primary if solve(primary, model) in SUCCESS else None
+    try:
+        status = solve(primary, model)
+    finally:
+        done.set()
+        # Zatrzymanie tuż przed wejściem drugiej próby do solve może
+        # nie dotrzeć do CP-SAT. Ponów je, jeśli wątek jeszcze pracuje.
+        while thread.is_alive():
+            alternate.stop_search()
+            thread.join(0.02)
+    if status in SUCCESS:
+        return primary
+    return alternate if result in SUCCESS else None
 
 
 def restricted_schedule(data, until):

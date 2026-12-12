@@ -119,9 +119,7 @@ class Season:
         return games
 
 
-def engine(seconds, workers=1, seed=42):
-    s = cp.CpSolver()
-    p = s.parameters
+def worker_count(workers):
     if workers > 1 and sys.platform == "linux":
         # Przy ograniczonej przestrzeni adresowej domyślny stos pthread
         # może być większy niż budżet całego procesu. CP-SAT z jednym
@@ -131,7 +129,13 @@ def engine(seconds, workers=1, seed=42):
         stack = resource.getrlimit(resource.RLIMIT_STACK)[0]
         if space != resource.RLIM_INFINITY and stack != resource.RLIM_INFINITY and workers*stack >= space:
             workers = 1
-    p.num_search_workers = workers
+    return workers
+
+
+def engine(seconds, workers=1, seed=42):
+    s = cp.CpSolver()
+    p = s.parameters
+    p.num_search_workers = worker_count(workers)
     p.max_time_in_seconds = max(0.001, seconds)
     p.random_seed = seed
     p.linearization_level = 0

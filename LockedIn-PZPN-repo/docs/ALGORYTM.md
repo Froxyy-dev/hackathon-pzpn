@@ -168,13 +168,21 @@ Od siedmiu zmienionych kolejek model dat dostaje do 18% pozostałego czasu, maks
 
 Po ustaleniu dat wybieramy gospodarzy i walidujemy cały sezon. Wcześniejsza procedura z planem zapasowym nadal obowiązuje. Stała kolejność decyzji w modelu dat nie gwarantuje identycznego wyniku całego programu. Wpływ mają limit czasu i równoległe wyszukiwanie na końcu.
 
+## K4 przy kilku dozwolonych terminach na parę
+
+Gdy nie uda się przypisać dat na podstawie wag skojarzeń, [supported_dates](../solver/matchings.py#L129) tworzy model wyboru terminów. Dla każdej pary wymagamy dokładnie jednej daty, a dla każdego klubu jednego meczu lub pauzy w każdej kolejce. Jeżeli w danej kolejce żadne skojarzenie nie zawiera jednocześnie meczów A i B, dodajemy warunek ¬A ∨ ¬B. Gdy każde skojarzenie z A zawiera B, dodajemy implikację A ⇒ B.
+
+[search_dates](../solver/matchings.py#L170) uruchamia dwie jednowątkowe próby CP-SAT z tymi samymi ograniczeniami. Pierwsza używa zwykłych ustawień wyszukiwania dat. Druga wyłącza upraszczanie SAT podczas wyszukiwania i blokowanie restartów. Gdy pozostaje mniej niż sekunda, limit stosu wyklucza drugi wątek albo nie można go utworzyć, działa tylko pierwsza próba. Obie mają ten sam termin zakończenia. Kolejność ukończenia zależy od obciążenia maszyny i może zmienić wybrany terminarz.
+
+Znalezione daty muszą jeszcze przejść kontrolę pokrycia, przydział gospodarzy i walidację pełnego planu. Brak wyniku uruchamia kolejne ścieżki w budżecie sezonu. Nawet jeśli jedna próba CP-SAT wykluczy wszystkie daty w tym modelu, do ogłoszenia konfliktu stosujemy zwykłą procedurę z identyfikatorami reguł.
+
 ## Limit pamięci wirtualnej
 
 Na Linuksie przy skończonych limitach przestrzeni adresowej i stosu sprawdzamy, czy stosy wszystkich planowanych pracowników zajęłyby co najmniej całą dozwoloną przestrzeń. W takiej sytuacji używamy jednego pracownika CP-SAT, żeby uniknąć tworzenia puli wątków. Program nie zmienia limitów systemowych.
 
 ## K3 przy zbyt ciasnych limitach indywidualnych
 
-Gdy próby z limitami na klub nie dały terminarza, a liczba wpisów TV wynosi co najmniej trzy razy tyle co liczba drużyn, `Quality.open_start` minimalizuje łączną liczbę przerw bez dodatkowych limitów indywidualnych. Wszystkie twarde warunki pozostają w modelu. Próba wymaga ponad 1,6 s zapasu i dostaje do 25,5% pozostałego czasu, najwyżej 1,25 s. Na pierwszy model przypada 58% budżetu próby.
+Gdy próby z limitami na klub nie dały terminarza, a liczba wpisów TV wynosi co najmniej trzy razy tyle co liczba drużyn, `K3Quality.open_start` minimalizuje łączną liczbę przerw bez dodatkowych limitów indywidualnych. Wszystkie twarde warunki pozostają w modelu. Próba wymaga ponad 1,6 s zapasu i dostaje do 25,5% pozostałego czasu, najwyżej 1,25 s. Na pierwszy model przypada 58% budżetu próby.
 
 Jeśli pozostaje ponad 0,15 s budżetu próby, `Quality.reorient` zachowuje daty i przeciwników. Dla każdej pary tworzy jedną zmienną logiczną. Zmienna wskazuje, czy pozostawić dotychczasowego gospodarza. Rola drugiego klubu jest przeciwna, a rewanż odwraca obie role. Ograniczenia stadionów, transmisji, bezpieczeństwa i długości serii pozostają aktywne. Ograniczenia zależne wyłącznie od dat są już spełnione.
 

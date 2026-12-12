@@ -151,3 +151,11 @@ W serii 12000–12015 dla 16, 20 i 24 klubów obie wersje znalazły 48/48 planó
 Aby odtworzyć pojedynczy wiersz w obu wersjach, uruchom np. `python verify_starts.py --size 16 --seed 12000 --count 1 --repeat 1 --split --short`. Pomiń `--split` dla generatora mixed oraz `--short` dla budżetu 2,6 s. Skrypt dolicza czas budowy Season. Obciążenie procesora wpływa na to, która próba zdąży się zakończyć.
 
 W drugiej serii (`hard`) użyto ostatecznego kodu i 22 lig mixed po 24 kluby. Obie wersje uzyskały 22/22. Suma przerw spadła z 1538 do 1502, z poprawą w sześciu przypadkach i remisem w szesnastu. Najdłuższy zmierzony start w v5 trwał 1,182 s. Wyniki obu serii dotyczą pierwszego planu z tej procedury i nie gwarantują poprawy końcowej punktacji.
+
+### Rekonstrukcja koła i gęste transmisje K3
+
+`python verify_circle.py` sprawdza dowolne permutacje kolejek, po 32 dla 16, 20 i 24 klubów. W tym teście limit serii wynosi długość sezonu, by odizolować samą rekonstrukcję. Test obejmuje również trzy sprzeczności ze wskazaniem gospodarza. Każdy znaleziony plan sprawdzają oba walidatory.
+
+`python stress.py --dense --seed 14000 --size 24 --count 16 --seconds 4 --output out/dense.jsonl` zachowuje standardowy limit serii. Generator ustala 40%, 70%, 90% lub 100% par, przy czym tylko część transmisji wskazuje gospodarza. Łączy ligi dwugrupowe i kołowe, ograniczenia stadionowe, grupy bezpieczeństwa i odstępy. Dla każdej ligi sprawdza poprawny plan przed wywołaniem solvera.
+
+[Osobna seria 16 lig](../reports/k3-dense.csv) dotyczy 24 klubów, 110 ustalonych par i przestawionych kolejek. Ziarna mają postać 15010 + 16k i 15011 + 16k dla k od 0 do 7. Mierzyliśmy czas do pierwszego poprawnego terminarza od wywołania solve z budżetem 4 s. Obie wersje znalazły komplet wyników. W 13 przypadkach liczba przerw spadła, w trzech była taka sama. Suma spadła z 4324 do 1736. Pomiar wykonano przed dodaniem rozkładu modułu na czynniki dla lig z 16 klubami. Dla 24 klubów moduł 23 pozostaje pierwszy. Po zmianie powtórzono kontrolę wszystkich 13 poprawionych kosztów. To celowy test trudnego podzbioru, bez wnioskowania o częstości takich danych w ocenie jury.

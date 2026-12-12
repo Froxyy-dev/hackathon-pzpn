@@ -611,6 +611,154 @@ def rotation(data, until, flip_pivot):
     return games
 
 
+def circle_basis(rounds, pivot, modulus):
+    """Odtwórz pozycje z sum modulo r. Brak wyniku nie jest dowodem sprzeczności."""
+    r = len(rounds)
+    # Przesunięcie koła nie zmienia par. Jeden z ruchomych klubów ma pozycję 0.
+    anchor = int(pivot == 0)
+    basis = {}
+    for fixtures in rounds:
+        first = None
+        for i, j in fixtures:
+            # Suma pozycji w każdej parze kolejki wynosi 2*c.
+            # W meczu z nieruchomym klubem drugi zespół stoi dokładnie na c.
+            pair = (j, j) if i == pivot else (i, i) if j == pivot else (i, j)
+            if first is None:
+                first = pair
+                continue
+            row = [0] * (r + 1)
+            for k in pair:
+                row[k] += 1
+            for k in first:
+                row[k] -= 1
+            row[anchor] = 0
+            for k, prev in basis.items():
+                if row[k]:
+                    row = [(a - row[k] * b) % modulus for a, b in zip(row, prev)]
+            for k, a in enumerate(row):
+                if not a:
+                    continue
+                try:
+                    inv = pow(a, -1, modulus)
+                except ValueError:
+                    continue
+                basis[k] = [b * inv % modulus for b in row]
+                break
+            if len(basis) == r - 1:
+                return None
+    if len(basis) != r - 2:
+        return None
+    pos = [0] * (r + 1)
+    free = next(i for i in range(r + 1) if i not in basis and i not in (pivot, anchor))
+    pos[free] = 1
+    for k in reversed(basis):
+        pos[k] = -sum(a*b for a, b in zip(pos, basis[k])) % modulus
+    return pos
+
+
+def circle_coordinates(rounds, pivot):
+    """Łącz rozwiązania dla względnie pierwszych czynników liczby kolejek."""
+    r = len(rounds)
+    pos = [0] * (r + 1)
+    remaining = r
+    for p in range(2, r + 1):
+        if remaining % p:
+            continue
+        modulus = 1
+        while remaining % p == 0:
+            remaining //= p
+            modulus *= p
+        part = circle_basis(rounds, pivot, modulus)
+        if part is None:
+            return None
+        # Waga jest równa 1 modulo tej potęgi p i 0 modulo pozostałych.
+        weight = (r // modulus) * pow(r // modulus, -1, modulus)
+        pos = [(a + weight*b) % r for a, b in zip(pos, part)]
+    pos[pivot] = r
+    if len(set(pos)) == r + 1:
+        return pos
+
+
+def permuted_circle(data, until):
+    """Dodatkowy start K3 przy wielu transmisjach i przestawionych kolejkach."""
+    teams = data["teams"]
+    r = len(teams) - 1
+    picks = data.get("tv_picks", [])
+    if len(picks) < 2*r - 3:
+        return None
+    idx = {team: i for i, team in enumerate(teams)}
+    rounds = [[] for _ in range(r)]
+    required = []
+    for pick in picks:
+        leg, t = divmod(pick["round"] - 1, r)
+        rounds[t].append(tuple(idx[a] for a in pick["teams"]))
+        if pick.get("home") is not None:
+            required.append((idx[pick["home"]], t, not leg))
+    if rounds.count([]) > 1:
+        return None
+    for field in ("home_required", "home_forbidden"):
+        for rule in data.get(field, []):
+            for number in rule["rounds"]:
+                leg, t = divmod(number - 1, r)
+                required.append((idx[rule["team"]], t, (field == "home_required") != bool(leg)))
+    best, cost = None, float("inf")
+    for pivot in range(r + 1):
+        if monotonic() >= until:
+            return best
+        pos = circle_coordinates(rounds, pivot)
+        if pos is None:
+            continue
+        centers = []
+        for fixtures in rounds:
+            if not fixtures:
+                centers.append(None)
+                continue
+            i, j = fixtures[0]
+            c = pos[j] if i == pivot else pos[i] if j == pivot else (pos[i]+pos[j])*((r+1)//2) % r
+            centers.append(c)
+        if len(set(centers)) != r:
+            continue
+        if None in centers:
+            centers[centers.index(None)] = next(iter(set(range(r)) - set(centers)))
+        # Skala odwracalna modulo r zachowuje sumy. Przesunięcie wpływa
+        # wyłącznie na gospodarza spotkania z nieruchomym klubem.
+        for scale in range(1, r):
+            coords = [p*scale % r if p != r else r for p in pos]
+            if len(set(coords)) != r + 1:
+                continue
+            names = {p: team for p, team in zip(coords, teams)}
+            for shift in range(r):
+                if monotonic() >= until:
+                    return best
+                for flip in (0, 1):
+                    def home(i, t):
+                        c = centers[t]*scale % r
+                        if i == pivot or coords[i] == c:
+                            return bool(((c+shift) % r) % 2 ^ flip) == (i == pivot)
+                        return bool((coords[i]-c) % r % 2)
+                    if any(home(i, t) != h for i, t, h in required):
+                        continue
+                    games = []
+                    for leg in range(data.get("legs", 1)):
+                        for t, center in enumerate(centers):
+                            c = center*scale % r
+                            for d in range(r//2 + 1):
+                                a, b = (c+d) % r, (c-d) % r if d else r
+                                reverse = d % 2 == 0 if d else ((c+shift) % r) % 2 ^ flip
+                                if reverse != leg:
+                                    a, b = b, a
+                                games.append(dict(round=1+t+leg*r, home=names[a], away=names[b]))
+                    try:
+                        breaks = validate(data, games)["breaks"]
+                    except ValueError:
+                        continue
+                    if breaks < cost:
+                        best, cost = games, breaks
+        if best is not None:
+            break
+    return best
+
+
 def trade_limits(data, previous, rounds):
     """Wyklucz niedozwolone terminy przed przeglądem wybranych kolejek."""
     forbidden = {}
@@ -1088,6 +1236,14 @@ def solve(data, seconds=None, on_result=None):
             if quality.bounded_start(until, short_budget=remaining < 7):
                 quality.improve(end)
                 return result
+            # Gdy limity przerw zawodzą, sprawdź jeszcze koło z dowolną
+            # permutacją kolejek. Zostaw czas na pełny model i dowód konfliktu.
+            if n >= 16 and end - monotonic() > 0.8:
+                games = permuted_circle(data, monotonic() + min(0.15, 0.08*(end-monotonic())))
+                if games:
+                    quality.consider(games)
+                    quality.improve(end)
+                    return result
             # Przywróć bramki do wyznaczania konfliktów w pełnym modelu.
             season = Season(data)
         games = hard_search(season, end, publish)

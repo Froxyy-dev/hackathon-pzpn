@@ -143,6 +143,29 @@ def split_instance(kind, seed, size=None):
     return group_constraints(kind, seed, rng, teams, games)
 
 
+def dense_instance(kind, seed, size=None):
+    """Lock a large fraction of first-leg pairings, sometimes through the mirror."""
+    if kind != "K3":
+        raise ValueError("Dense broadcasts require K3")
+    generate = split_instance if seed % 4 < 2 else mixed_instance
+    data, games = generate(kind, seed, size)
+    rng = random.Random(seed + 81000)
+    r = len(data["teams"]) - 1
+    fixtures = [g for g in games if g["round"] <= r]
+    fraction = (0.4, 0.7, 0.9, 1.0)[seed // 4 % 4]
+    data["tv_picks"] = []
+    for i, g in enumerate(rng.sample(fixtures, round(len(fixtures) * fraction))):
+        mirror = data["legs"] == 2 and rng.randrange(2)
+        teams = [g["home"], g["away"]]
+        rng.shuffle(teams)
+        pick = dict(id=f"tv{i}", teams=teams, round=g["round"] + mirror * r)
+        if rng.randrange(3) == 0:
+            pick["home"] = g["away"] if mirror else g["home"]
+        data["tv_picks"].append(pick)
+    check_schedule(data, games)
+    return data, games
+
+
 def odd_instance(kind, seed, size=None):
     """Two odd groups with one cross-group match per internal round, plus a dummy."""
     n = size or SIZES["K4"][-1]
@@ -240,6 +263,7 @@ def main():
     parser.add_argument("--cycle-length", type=int, choices=range(3, 7))
     variants.add_argument("--odd-groups", action="store_true", help="K4 with two odd groups")
     variants.add_argument("--split", action="store_true", help="K3 with two equal groups")
+    variants.add_argument("--dense", action="store_true", help="K3 with 40–100% of pairings fixed")
     variants.add_argument("--mixed", action="store_true", help="Add multiple interacting hard constraints")
     parser.add_argument("--size", type=int, choices=sorted(set().union(*SIZES.values())),
                         help="Run only categories supporting this number of teams")
@@ -248,6 +272,8 @@ def main():
         parser.error("--cycle-length requires --repair-cycle")
     generate = mixed_instance if args.mixed else instance
     kinds = ["K23"] if args.repair_cycle else list(SIZES)
+    if args.dense:
+        generate, kinds = dense_instance, ["K3"]
     if args.split:
         generate, kinds = split_instance, ["K3"]
     if args.odd_groups:
@@ -281,6 +307,8 @@ def main():
                            first_cost=measure(data, first[0][1]) if first else None,
                            cost=measure(data, result["matches"]) if ok else None,
                            witness=measure(data, witness))
+                if args.dense:
+                    row["fixed_pairs"] = len(data["tv_picks"])
                 if args.odd_groups:
                     row["odd_groups"] = True
                 if args.repair_cycle:

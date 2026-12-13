@@ -1,0 +1,23 @@
+<!doctype html>
+<html lang="pl">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>LockedIn · Narzędzia sezonu</title>
+<link rel="stylesheet" href="operator.css">
+<header>
+ <strong id="brand"></strong>
+ <nav aria-label="Narzędzia sezonu">
+  <button data-page="matrix">Macierz dom–wyjazd</button>
+  <button data-page="games">Terminarz i TV</button>
+  <button data-page="report">Raport sprzeczności</button>
+  <a href="/classic">Własna liga · JSON</a>
+ </nav>
+ <button id="back">← Wróć do demo</button>
+</header>
+<main>
+ <div class="top"><div><h1></h1><p id="subtitle"></p></div>
+ <div class="actions"><button id="restore">Przywróć dane</button><button id="export">Eksport CSV ↓</button></div></div>
+ <div id="body" aria-live="polite"></div>
+</main>
+<script src="fixtures.js"></script><script src="first.js"></script><script src="operator.js"></script>
+</html>

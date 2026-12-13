@@ -1,23 +1,43 @@
-# Demo operatora ligi · K31
+# LockedIn · planowanie rozgrywek
 
-Z głównego katalogu repozytorium wykonaj `./demo/run`. Wymaga [uv](https://docs.astral.sh/uv/). Jeśli masz już Python 3.12 z zależnościami solvera, możesz użyć `python demo/server.py`. Serwer nasłuchuje tylko na `127.0.0.1`. Inny port wybierzesz przez `./demo/run --port 8080`. Zatrzymasz go przez Ctrl+C.
+Uruchom `./demo/run --show` z głównego katalogu repozytorium. W Firefoksie otworzą się dwa okna. Udostępniaj tylko [demo](http://127.0.0.1:8765/?show#0). W [pulpicie prezentera](http://127.0.0.1:8765/prezenter.html) włącz stoper. Oba okna muszą używać tego samego adresu i portu w jednym profilu przeglądarki.
 
-**[Panel TV i macierz](http://127.0.0.1:8765/classic)** służy do pokazu K31. [Strona główna](http://127.0.0.1:8765/) zawiera też widok sezonu i przykład bonusowy z ośmioma zmianami po wycofaniu klubu. Bonus jest osobnym przykładem w aplikacji.
+## Pokaz w pięć minut
 
-## Pokaz do 10 minut
+1. Zacznij od pytania, jak wybrać lepszy z dwóch poprawnych terminarzy.
+2. Ustaw warunki sezonu w formularzu i czacie. Sprawdź terminarz oraz przerwy reprezentacyjne.
+3. Dobierz pasma dla dwóch hitów i sprawdź warunek oświetlenia.
+4. Porównaj dojazdy arbitrów i szacunkowe emisje.
+5. Pokaż reakcję na dobrą formę Motoru i zmianę terminu spotkania.
 
-Otwórz [prezentację](prezentacja/Kolejka-pokaz.pdf) oraz panel. Jeśli jury podaje własne dane, wczytaj je przez **Wczytaj JSON**. Poniżej przykładowy przebieg dla danych z karty.
+[Scenariusz](prezentacja/Scenariusz.pdf) · [Kadry awaryjne](prezentacja/Kadry.pdf)
 
-| Czas | Co pokazać |
-|---|---|
-| 0–4 min | Slajdy z grafem, kodowaniem transmisji w CP-SAT i rozpoznawaniem konfliktu. |
-| 4–5 min | **Wybór TV · 5 pkt.** Wybierz „Przykład z karty”, dodaj Polonia – Gornik w pierwszej kolejce i kliknij „Dodaj i przelicz”. Sprawdź oznaczenie TV3. |
-| 5–6 min | **Sprzeczność · 5 pkt.** Kliknij „Pokaż sprzeczność”. TV1–TV3 zostawiają dwa wolne kluby, których spotkanie przypięto do piątej kolejki. Odczytaj raport i wybierz „Zastosuj i przelicz”. |
-| 6–7 min | **Terminarz i macierz · 5 pkt.** Przełącz widok na „Macierz dom–wyjazd”. Pokaż serię jednego klubu i wróć do terminarza. |
-| 7–8 min | **Eksport · 5 pkt.** Kliknij „Eksport CSV”. Plik zawiera wszystkie mecze, gospodarzy, gości i oznaczenia TV. |
-| 8–10 min | Wróć do slajdów K32 i K33. Pokaż [przykład dodania reguły](../solver/docs/ALGORYTM.md) oraz [testy i kryteria zaliczenia](../solver/docs/TESTY.md). |
+## Jak działa aplikacja
 
-[Terminarz](docs/screens/operator.png) · [Raport](docs/screens/conflict.png) · [Macierz](docs/screens/matrix.png) · [Widok mobilny](docs/screens/mobile.png)
+Stronę główną tworzą `index.html`, `public/` i `ui/`. Gotowy pakiet React jest w repozytorium. Po zmianie JSX uruchom `cd demo/ui && npm ci && npm run build` z katalogu repozytorium. Po zmianie tekstu wystąpienia uruchom `cd demo && python3 build.py` z zainstalowanymi ReportLab i fontami Lato.
+
+Serwer obsługuje plan sezonu przez `planner.py` i klasę Season z `../solver/kolejka/model.py`. Formularz i parser działają bez klucza.
+
+### Opcjonalny czat OpenAI
+
+1. W katalogu głównym skopiuj [`.env.example`](../.env.example) jako `.env`, jeśli jeszcze go nie masz.
+2. Uzupełnij `OPENAI_API_KEY` własnym kluczem. Pole `PZPN_API_KEY` możesz zostawić puste. Na Linuksie z Zenity można też użyć `python3 demo/configure-openai.py`.
+3. Uruchom `./demo/run --show` lub odśwież otwartą stronę. W czacie sezonu sprawdź nazwę modelu.
+
+Czat wysyła do OpenAI treść prośby i listę klubów. Test `python3 demo/check_demo.py` i używanie API mogą naliczać opłaty. Nie wysyłaj pliku `.env` innym osobom.
+
+[Założenia i źródła danych](docs/scenariusz.md)
+
+## Narzędzia poza pięciominutowym pokazem
+
+Na dolnym pasku wybierz **Narzędzia**. Przycisk **Wróć do demo** lub Esc zamyka widok bez zmiany kroku prezentacji. Kopia sezonu jest tymczasowa. Zmiany w niej znikają po zamknięciu narzędzi.
+
+- **Macierz dom–wyjazd** pokazuje 34 kolejki. Kliknięcie komórki otwiera mecze danej kolejki.
+- **Terminarz i wybory TV** pozwala przypisać mecz do kolejki, przeliczyć plan i pobrać CSV z oznaczeniami transmisji.
+- **Raport sprzeczności** pokazuje reguły wskazane przez solver. Przycisk „Pokaż sprzeczność” wprowadza dwa wykluczające się wymagania Motoru. Usuń jedno i przelicz.
+- **Własna liga · JSON** otwiera [panel importu](http://127.0.0.1:8765/classic). Wczytaj plik jury lub wybierz przykład z karty. Ten panel działa na oddzielnym zestawie danych.
+
+Dodatkowy [przykład wycofania klubu](http://127.0.0.1:8765/bonus) pozostaje dostępny pod własnym adresem.
 
 ## Granica aplikacji
 

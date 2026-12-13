@@ -1,0 +1,8 @@
+#toolsMenu{position:fixed;inset:auto;margin:0;padding:6px;border:1px solid #e3e5e9;border-radius:15px;box-shadow:0 12px 40px #131a3024;max-width:95vw;width:286px;background:white}
+#toolsMenu a{display:flex;align-items:center;gap:12px;padding:13px;border-radius:10px;font:650 14px Manrope,sans-serif;color:#191c25;text-decoration:none}
+#toolsMenu a:hover,#toolsMenu a:focus-visible,#toolsToggle:has(+ :popover-open){background:#fff1f3;color:#d60021}
+#toolsMenu a:last-child{border-top:1px solid #eee}
+#operatorWindow{position:fixed;inset:0;margin:0;border:none;padding:0;width:100%;height:100%;max-width:none;max-height:none;background:#f6f7f9}
+#operatorWindow iframe{width:100%;height:100%;border:0;display:block}
+body:has(#operatorWindow[open]){overflow:hidden}
+@media(max-width:980px){#toolsToggle span,#toolsToggle svg:last-child{display:none}}

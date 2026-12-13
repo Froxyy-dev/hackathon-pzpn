@@ -1,0 +1,8 @@
+Okna reprezentacyjne FIFA, mężczyźni, sezon 2024/25
+https://www.fas.org.sg/wp-content/uploads/2023/11/FIFA-International-Match-Calendar_EN-Mens.pdf#page=5
+https://img.legaseriea.it/vimages/68a58bc9/Regolamento%20Generale%20Competizioni%20Lega%20Serie%20A_2025-26.pdf#page=12
+
+Ramowy terminarz Ekstraklasy
+https://sportowefakty.wp.pl/pilka-nozna/1123651/ekstraklasa-odkryla-karty-znamy-ramowy-terminarz-na-sezon-202425
+
+Model demo wyklucza daty w tych oknach włącznie z dniami granicznymi. Daty pasm TV są symulacją, a nie odtworzeniem historycznych godzin i dni spotkań.

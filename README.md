@@ -1,29 +1,29 @@
-# Kolejka · LockedIn
+# LockedIn · Solver terminarza PZPN
 
-Terminarz ligi piłkarskiej na hackathon PZPN 2026.
+## Jak czytać kod
 
-**Do oceny algorytmu, jakości kodu i testów wystarczy katalog [solver/](solver/README.md).** Można go skopiować osobno. Zawiera kod, Dockerfile, przykłady, testy, licencję i odpowiedzi na wszystkie 45 jawnych zadań etapu 2.
+**Zacznij od [`planning.py → solve()`](solver/kolejka/planning.py#L23).** To główna funkcja solvera. Wybiera jedną z dwóch ścieżek.
 
-[Demo](demo/README.md) to oddzielna aplikacja dla operatora ligi i [prezentacja na pokaz](demo/prezentacja/Kolejka-pokaz.pdf). Panel korzysta z solvera. Solver działa samodzielnie.
+- [`schedule_season()`](solver/kolejka/planning.py#L52) układa nowy sezon. Reguły CP-SAT dodaje [`Season.add_inputs()`](solver/kolejka/model.py#L70).
+- [`repair()`](solver/kolejka/repairs.py#L232) naprawia terminarz w trakcie sezonu.
 
-## Start z katalogu repozytorium
+**Uruchomienie z terminala** · [`solver.py`](solver/solver.py#L7) wywołuje [`cli.main()`](solver/kolejka/cli.py#L15), która czyta JSON, uruchamia `solve()` i zapisuje wynik.
 
-Polecenia wymagają [uv](https://docs.astral.sh/uv/) na Linuksie lub macOS. Pierwsze uruchomienie pobiera Python 3.12 i zależności, jeśli ich brakuje. Klucz API nie jest potrzebny.
+**Weryfikacja** · [`check.validate()`](solver/check.py#L7) niezależnie sprawdza poprawność terminarza.
 
-| Cel | Jedno polecenie |
-|---|---|
-| Ułóż terminarz | `./solver/run --input solver/examples/base.json --output solver/out/base.json` |
-| Uruchom własne testy K33 | `./solver/run test` |
-| Sprawdź dołączone odpowiedzi walidatorem PZPN | `./solver/run verify` |
-| Przelicz wszystkie zadania jawne i oceń wyniki | `./solver/run public` |
-| Uruchom aplikację K31 | `./demo/run` |
+## Uruchomienie i testy
 
-Po uruchomieniu aplikacji otwórz [panel decyzji TV](http://127.0.0.1:8765/classic) albo [widok sezonu i bonus](http://127.0.0.1:8765/).
+Uruchom w katalogu z tym README. Wymagany [uv](https://docs.astral.sh/uv/).
 
-## Gdzie sprawdzić kryteria jury
+```sh
+./solver/run --input solver/examples/base.json --output solver/out/base.json
+./solver/run test
+```
 
-- **K32 · 20 pkt** — [uruchomienie i Docker](solver/README.md), [opis CP-SAT i dodanie reguły](solver/docs/ALGORYTM.md), [licencja MIT](solver/LICENSE).
-- **K33 · 15 pkt** — [pięć kategorii testów, oczekiwane wyniki i wykrywane błędy](solver/docs/TESTY.md).
-- **K31 · 20 pkt** — [scenariusz operatora](demo/README.md) obejmuje zmianę transmisji, raport konfliktu, macierz i eksport CSV.
+**K32** · [Dockerfile](solver/Dockerfile) · [Uruchomienie i diagnostyka](solver/docs/START.md) · [Dodanie reguły](solver/docs/ALGORYTM.md#jak-dodać-regułę-na-przykładzie-k15) · [MIT](solver/LICENSE)
 
-**Wynik lokalny na pakiecie jawnym** to [45/45 odpowiedzi, 5/5 kwalifikacyjnych, 195/195 pkt](solver/report.json). Testy ukryte i ocena jury są odrębne. [Komunikaty organizatora](https://hackathon-api.laczynaspilka.pl/komunikaty#etap-2) i [pakiet etapu 2 z kartą zadania](https://hackathon-api.laczynaspilka.pl/pzpn2026-pakiet.zip) opisują zasady oceny.
+**K33** · [Testy](solver/tests/) · [Kryteria zaliczenia](solver/docs/TESTY.md)
+
+**Zadania jawne** · [45 odpowiedzi](solver/results/) · [Raport 195/195](solver/report.json) · `./solver/run verify`
+
+[K31 · Demo operatora](demo/README.md) · `./demo/run`

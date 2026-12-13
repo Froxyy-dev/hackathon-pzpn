@@ -1,0 +1,10 @@
+#!/bin/sh
+# Uruchom z dowolnego katalogu. Ścieżki wejścia i wyniku należą do wywołującego.
+set -eu
+root=$(CDPATH='' cd -- "$(dirname -- "$0")" && pwd)
+case "${1:-}" in
+  test) shift; cd "$root"; set -- -m unittest discover -s tests -v "$@" ;;
+  public|verify) set -- "$root/public.py" "$@" ;;
+  *) set -- "$root/solver.py" "$@" ;;
+esac
+exec uv run --no-project --python 3.12 --with-requirements "$root/requirements.txt" python "$@"

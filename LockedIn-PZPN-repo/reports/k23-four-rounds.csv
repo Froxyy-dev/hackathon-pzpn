@@ -1,9 +1,0 @@
-generator,seed,first_before,time_before,final_before,first_after,time_after,final_after
-cycle,8700,8,0.267,8,8,0.378,8
-cycle,8701,24,0.282,17,17,0.393,17
-cycle,8702,13,0.323,12,13,0.408,12
-cycle,8703,19,0.293,14,17,0.403,15
-cycle,8704,31,0.303,18,20,0.434,18
-cycle,8705,29,0.307,14,19,0.387,14
-cycle,8706,24,0.326,16,19,0.587,16
-cycle,8707,8,0.332,8,8,0.364,8

@@ -1,0 +1,8 @@
+**
+!Dockerfile
+!requirements.txt
+!solver.py
+!kolejka/
+kolejka/*
+!kolejka/*.py
+!check.py

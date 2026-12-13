@@ -1,7 +1,0 @@
-input,status,saves,first_s,total_s,first_cost,final_cost,validate_ms
-K3_01.input.json,FEASIBLE,3,0.4074,1.4839,22,18,0.484
-K3_02.input.json,FEASIBLE,1,1.8087,18.5682,90,90,4.214
-K4_01.input.json,FEASIBLE,1,0.0488,0.0492,27,27,0.33
-K4_02.input.json,FEASIBLE,1,0.8902,0.8966,484,484,4.436
-K23_01.input.json,FEASIBLE,2,0.0529,17.0607,23,21,1.165
-K23_02.input.json,FEASIBLE,2,0.1309,17.1864,11,10,2.788

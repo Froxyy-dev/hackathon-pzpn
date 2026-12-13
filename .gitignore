@@ -10,7 +10,10 @@ __pycache__/
 /pzpn2026-pakiet/
 /pzpn-etap2/
 /pzpn-etap2.zip
-/LockedIn-PZPN-repo/pzpn2026/
-/LockedIn-PZPN-repo/results/
-/LockedIn-PZPN-repo/materialy-lokalne/
-/LockedIn-PZPN-repo/out/
+
+/.lockedin-work/
+/solver/out/
+/solver/pzpn2026/
+/solver/.uv-cache/
+
+.ruff_cache/

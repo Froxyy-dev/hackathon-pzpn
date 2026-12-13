@@ -1,0 +1,29 @@
+name: Solver PZPN
+on:
+  push:
+    paths:
+      - "solver/**"
+      - ".github/workflows/solver.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  solver:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd # v6.0.2
+        with:
+          persist-credentials: false
+      - name: K32 · Zbuduj obraz i sprawdź oba przykłady offline
+        run: ./solver/test-container
+      - name: K33 · Uruchom testy własne w tym samym obrazie
+        run: |
+          docker run --rm --network none --read-only --user 10000:10000 \
+            --cpus 2 --memory 1g --memory-swap 1g --pids-limit 128 \
+            --tmpfs /tmp:rw,size=64m \
+            -v "$PWD/solver/tests:/app/tests:ro" \
+            -v "$PWD/solver/examples:/app/examples:ro" \
+            --entrypoint python lockedin-solver:local -m unittest discover -s tests -v

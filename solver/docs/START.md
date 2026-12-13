@@ -20,7 +20,9 @@ python solver.py --input examples/base.json --output out/base.json
 
 ## Kontener dla jury
 
-Kontekstem budowania jest ten katalog. [Dockerfile](../Dockerfile) instaluje [zależności](../requirements.txt) podczas budowy. [Lista plików](../.dockerignore) ogranicza kontekst do programu i plików budowania. Obraz nie zawiera przykładów, testów, odpowiedzi ani serwera.
+Na Linuksie z Dockerem, Pythonem 3 i GNU `timeout` uruchom **`./test-container`**. [Skrypt](../test-container) buduje obraz i wywołuje jego punkt wejścia bez sieci, z UID 10000, 2 CPU, 1 GB pamięci, limitem 128 procesów i systemem plików tylko do odczytu. Sprawdza plan 28 meczów i konflikt TV1–TV4. Katalog wyników w teście lokalnym nie narzuca limitu 4 MB.
+
+Kontekstem budowania jest katalog `solver/`. [Dockerfile](../Dockerfile) instaluje [zależności](../requirements.txt) podczas budowy. [Lista plików](../.dockerignore) ogranicza kontekst do programu i plików budowania. Obraz nie zawiera przykładów, testów, odpowiedzi ani serwera.
 
 ```sh
 docker build -t kolejka .
@@ -39,6 +41,8 @@ docker run --rm --network none --read-only --user 10000:10000 \
 Własny katalog wyjściowy musi być zapisywalny przez UID 10000. Powyższy przykład udostępnia do zapisu wyłącznie wydzielony katalog wyników i tymczasowy system plików. Jury ogranicza katalog wyników do 4 MB i mierzy czas procesu od startu. Limity to 20 s dla K3, K4 i K23, 10 s dla pozostałych lig ośmiu drużyn i 60 s w pozostałych testach. Funkcja `time_budget` zostawia margines na start i zapis.
 
 ## Testy i wyniki
+
+W głównym repozytorium po zmianach w katalogu solvera GitHub Actions uruchamia test kontenera, a potem testy własne w tym samym obrazie. Pliki testów i przykładów są montowane tylko do odczytu. Obraz nie zawiera kluczy ani aplikacji demo.
 
 | Polecenie | Zakres |
 |---|---|
@@ -65,6 +69,7 @@ Dwa ostatnie polecenia pobierają [pakiet etapu 2](https://hackathon-api.laczyna
 ## Diagnostyka
 
 - Błędny JSON daje komunikat na standardowym wyjściu błędów z numerem wiersza i kolumny. Sprawdź też uprawnienia katalogu wyniku. Wejście i wynik muszą być różnymi plikami.
+- [Kontrola wejścia](../kolejka/input_checks.py) sprawdza m.in. listę drużyn, typy pól i numery kolejek. Przykładowo błędna kolejka wyboru TV o ID T7 daje `INVALID_INPUT` z opisem `tv_picks[T7]` i zakresem numerów.
 - `INVALID_INPUT` występuje m.in. dla nieparzystej ligi bez zgody na pauzy. Podaj `allow_byes=true`, jeśli regulamin je dopuszcza.
 - `INFEASIBLE_PROVEN` oznacza udowodnioną sprzeczność. Porównaj identyfikatory z pola `conflict` z regułami wejściowymi. Przy krótkim limicie zbiór może zawierać zbędne ID.
 - `UNKNOWN` oznacza brak rozstrzygnięcia. Sprawdź limit i zgodność trybu z kartą. Przykład odtwarzający wyczerpanie czasu to `./run --input examples/base.json --output out/timeout.json --seconds 0`.

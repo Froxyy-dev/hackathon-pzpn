@@ -1,0 +1,30 @@
+#!/bin/sh
+# SPDX-License-Identifier: MIT
+# Test rzeczywistego punktu wejścia obrazu. Uruchom z dowolnego katalogu.
+set -eu
+cd "$(dirname "$0")"
+image=lockedin-solver:local
+docker build -t "$image" .
+work=$(mktemp -d)
+trap 'rm -rf "$work"' EXIT
+# W katalogu testowym nie ma innych danych. UID kontenera może tworzyć tylko wyniki.
+mkdir "$work/results"
+chmod 733 "$work/results"
+for example in base conflict; do
+    timeout 10s docker run --rm --network none --read-only --user 10000:10000 \
+        --cpus 2 --memory 1g --memory-swap 1g --pids-limit 128 \
+        --tmpfs /tmp:rw,size=64m \
+        -v "$PWD/examples:/input:ro" -v "$work/results:/output:rw" "$image" \
+        --input "/input/$example.json" --output "/output/$example.json"
+done
+python3 check.py examples/base.json "$work/results/base.json"
+python3 - "$work/results/conflict.json" <<'PY'
+import json
+import sys
+from pathlib import Path
+
+answer = json.loads(Path(sys.argv[1]).read_text())
+if answer["status"] != "INFEASIBLE_PROVEN" or set(answer["conflict"]) != {"TV1", "TV2", "TV3", "TV4"}:
+    raise SystemExit("Oczekiwano konfliktu TV1–TV4.")
+print("OK · poprawny terminarz i konflikt TV1–TV4")
+PY

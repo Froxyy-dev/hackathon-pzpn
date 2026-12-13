@@ -110,6 +110,38 @@ class CommandTests(unittest.TestCase):
         self.assertIn("wiersz 2", result.stderr)
         self.assertFalse(self.output.exists())
 
+        # Błędne pole punktacji powoduje ostrzeżenie walidatora, a nie odrzucenie ligi.
+        unscored = self.answer({"teams": ["A", "B", "C", "D"], "scored": None})
+        self.assertEqual(unscored["status"], "FEASIBLE")
+        cases = [
+            ({"teams": ["A", "A"]}, "teams"),
+            ({"teams": ["A", None]}, "teams"),
+            ({"max_breaks_per_team": None}, "max_breaks_per_team"),
+            ({"home_required": [{"id": "H", "team": "A", "rounds": []}]}, "home_required[H]"),
+            (
+                {"security_groups": [{"id": "G", "teams": ["A", "B", "A"], "max_home": 1}]},
+                "security_groups[G]",
+            ),
+            (
+                {
+                    "teams": ["A", "B", "C", "D"],
+                    "scored": ["K23"],
+                    "mode": "in_season",
+                    "played_rounds": 1,
+                    "previous_schedule": None,
+                },
+                "previous_schedule",
+            ),
+            ({"tv_picks": None}, "tv_picks"),
+            ({"tv_picks": [{"id": "T7", "teams": ["A", "B"], "round": 0}]}, "tv_picks[T7]"),
+            ({"security_pairs": [{"id": "S1", "teams": ["A", "X"]}]}, "security_pairs[S1]"),
+        ]
+        for change, field in cases:
+            with self.subTest(change=change):
+                answer = self.answer({"teams": ["A", "B"], **change})
+                self.assertEqual(answer["status"], "INVALID_INPUT")
+                self.assertIn(field, answer["reason"])
+
     def test_k3_time_and_quality(self):
         # Czas obejmuje start interpretera, odczyt danych i zapis całego sezonu.
         data, _ = instance("K3", 45)

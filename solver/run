@@ -7,4 +7,11 @@ case "${1:-}" in
   public|verify) set -- "$root/public.py" "$@" ;;
   *) set -- "$root/solver.py" "$@" ;;
 esac
+if ! command -v uv >/dev/null 2>&1 && [ -n "${HOME:-}" ]; then
+  PATH="$PATH:$HOME/.local/bin"
+fi
+if ! command -v uv >/dev/null 2>&1; then
+  echo 'Brak uv. Instrukcje instalacji i uruchomienia bez uv są w docs/START.md.' >&2
+  exit 127
+fi
 exec uv run --no-project --python 3.12 --with-requirements "$root/requirements.txt" python "$@"

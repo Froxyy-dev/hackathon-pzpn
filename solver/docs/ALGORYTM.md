@@ -72,7 +72,7 @@ Warunek `forbidden_match` zabrania spotkania danej pary we wskazanych kolejkach.
 {"id":"M1","teams":["A","B"],"rounds":[3,10]}
 ```
 
-1. **Nazwa i przełącznik.** Dodaj nazwę pola w `HARD` w [model.py](../kolejka/model.py). W `Season.add_inputs` każdy wpis dostaje zmienną logiczną `enabled` przypisaną do ID. Wszystkie ograniczenia jednego wpisu podłącz do tej zmiennej. W przeciwnym razie redukcja konfliktu nie będzie mogła ich wyłączyć.
+1. **Nazwa i przełącznik.** Sprawdź strukturę wpisu w [input_checks.py](../kolejka/input_checks.py). Dodaj nazwę pola w `HARD` w [model.py](../kolejka/model.py). W `Season.add_inputs` każdy wpis dostaje zmienną logiczną `enabled` przypisaną do ID. Wszystkie ograniczenia jednego wpisu podłącz do tej zmiennej. W przeciwnym razie redukcja konfliktu nie będzie mogła ich wyłączyć.
 2. **Ograniczenie.** Dla ośmiu drużyn jedna runda ma siedem kolejek. Numery 3 i 10 wskazują ten sam termin pary w dwóch lustrzanych rundach. Dla każdej zakazanej kolejki wykonujemy poniższy kod.
 
 ```python

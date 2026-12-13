@@ -7,7 +7,7 @@
 - [`schedule_season()`](kolejka/planning.py#L52) układa nowy sezon. Reguły CP-SAT dodaje [`Season.add_inputs()`](kolejka/model.py#L70).
 - [`repair()`](kolejka/repairs.py#L232) naprawia terminarz w trakcie sezonu.
 
-**Uruchomienie z terminala** · [`solver.py`](solver.py#L7) wywołuje [`cli.main()`](kolejka/cli.py#L15), która czyta JSON, uruchamia `solve()` i zapisuje wynik.
+**Uruchomienie z terminala** · [`solver.py`](solver.py#L7) wywołuje [`cli.main()`](kolejka/cli.py#L16), która czyta JSON, uruchamia `solve()` i zapisuje wynik.
 
 **Weryfikacja** · [`check.validate()`](check.py#L7) niezależnie sprawdza poprawność terminarza.
 
@@ -19,6 +19,8 @@ Uruchom w katalogu z tym README. Wymagany [uv](https://docs.astral.sh/uv/).
 ./run --input examples/base.json --output out/base.json
 ./run test
 ```
+
+**Docker** · `docker build -t kolejka .` · [Test kontenera](docs/START.md#kontener-dla-jury)
 
 **K32** · [Dockerfile](Dockerfile) · [Uruchomienie i diagnostyka](docs/START.md) · [Dodanie reguły](docs/ALGORYTM.md#jak-dodać-regułę-na-przykładzie-k15) · [MIT](LICENSE)
 

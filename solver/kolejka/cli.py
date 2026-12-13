@@ -9,6 +9,7 @@ from pathlib import Path
 from time import monotonic
 
 from . import START
+from .input_checks import checked_input
 from .planning import solve, time_budget
 
 
@@ -26,10 +27,13 @@ def main():
         parser.error(f"{args.input}, wiersz {exc.lineno}, kolumna {exc.colno} – {exc.msg}")
     except (OSError, UnicodeError) as exc:
         parser.error(f"Nie można odczytać {args.input} – {exc}")
-    if not isinstance(data, dict) or not isinstance(data.get("teams"), list):
-        parser.error("W pliku JSON podaj obiekt z listą drużyn teams.")
-    budget = args.seconds if args.seconds is not None else time_budget(data)
     try:
+        try:
+            data = checked_input(data)
+        except ValueError as exc:
+            atomic_save(args.output, {"status": "INVALID_INPUT", "reason": str(exc)})
+            return
+        budget = args.seconds if args.seconds is not None else time_budget(data)
         atomic_save(args.output, {"status": "UNKNOWN"})
         solve(
             data,
